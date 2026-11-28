@@ -247,8 +247,6 @@ def source_notes(data):
 
 def map_text(repo, data):
     head = ['Prime security map for %s/%s (context_id %s).' % (repo['organization'], repo['repository'], data['context_id']), UNTRUSTED]
-    if not data['connected']:
-        head.append('Repository not connected to Prime: no stored code findings; guardrails still apply.')
     body = source_notes(data)
     if data['issue_counts']:
         body.append('Open issues: ' + ', '.join('%s %s' % (item['severity'], item['count']) for item in data['issue_counts']))
@@ -317,7 +315,7 @@ def file(hook):
     state = load_state(hook)
     if state and state['repository'] != repo:
         state = None
-    if state and not state.get('connected', True):
+    if state and not state['connected']:
         return None
     paths = [path for path in relative_paths(root, hook.cwd, hook.paths) if not state or path not in state['carded']][:MAX_PATHS]
     if not paths:
@@ -330,13 +328,13 @@ def file(hook):
             return None
     context_id = state['context_id']
     response = prime.post('/dev/security-context/%s/files' % context_id, {'paths': paths})
-    seen = set(state.get('components', []))
+    seen = set(state['components'])
     text = files_text(context_id, response, seen) if response['cards'] else None
     latest = load_state(hook)
     if not latest or latest['repository'] != repo:
-        latest = {'context_id': context_id, 'repository': repo, 'carded': [], 'components': []}
+        latest = state
     latest['carded'] = list(dict.fromkeys(latest['carded'] + paths))
-    latest['components'] = list(dict.fromkeys(latest.get('components', []) + sorted(seen)))
+    latest['components'] = list(dict.fromkeys(latest['components'] + sorted(seen)))
     save_state(hook, latest)
     return text
 

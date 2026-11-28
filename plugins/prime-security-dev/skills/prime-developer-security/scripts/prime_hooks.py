@@ -30,6 +30,7 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 NETWORK_SECONDS = 2.5
 SESSION_CHARS = 6000
 FILE_CHARS = 4000
+CARD_ITEMS = 5
 LINE_CHARS = 500
 MAX_PATHS = 10
 PLATFORMS = ('github', 'gitlab', 'bitbucket')
@@ -298,10 +299,13 @@ def card_lines(card, seen):
     lines += shown('Design attack vectors', vectors, card['design_attack_vectors_total'] - len(card['design_attack_vectors']) + len(vectors))
     lines += ['design_attack_vector %s: %s (component %s)' % (item['id'], item['name'], item['component_id'])
               for item in vectors]
-    kinds = ('issues', 'safeguards', 'components', 'design_attack_vectors')
-    if any(card[kind + '_total'] > len(card[kind]) for kind in kinds):
-        lines.append('More items: call get_developer_security_files with paths ["%s"] and offset %d'
-                     % (card['path'], max(len(card[kind]) for kind in kinds)))
+    kinds = ('issues', 'safeguards', 'components')
+    if any(len(card[kind]) < min(card[kind + '_total'], CARD_ITEMS) for kind in kinds):
+        lines.append('More items: call get_developer_security_files with only paths ["%s"]' % card['path'])
+    elif any(card[kind + '_total'] > len(card[kind]) for kind in kinds):
+        lines.append('More items: call get_developer_security_files with paths ["%s"] and offset %d' % (card['path'], CARD_ITEMS))
+    if card['design_attack_vectors_total'] > len(card['design_attack_vectors']):
+        lines.append('All design attack vectors of a component: get_developer_security_details with its component_ids')
     return lines, {item['external_id'] for item in new}
 
 

@@ -141,7 +141,7 @@ class HookTests(unittest.TestCase):
                 text = json.dumps(output)
                 self.assertIn('issue 7 HIGH CODE_THREAT', text)
                 self.assertIn('Use bound parameters', text)
-                self.assertIn('More items: call get_developer_security_files with paths', text)
+                self.assertIn('More items: call get_developer_security_files with only paths', text)
                 self.assertEqual(self.server.requests[-1][2], {'paths': paths})
                 self.assertEqual(self.server.requests[-2][0], '/dev/security-context')  # no session state yet: map first
 

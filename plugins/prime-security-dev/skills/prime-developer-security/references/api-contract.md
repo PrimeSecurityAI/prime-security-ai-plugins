@@ -5,7 +5,7 @@ All tools are on the Prime MCP server and act as the signed-in user. The plugin 
 | Feature | Tool | Arguments | Returns |
 |---|---|---|---|
 | Security context | `get_developer_security_map` | `organization`, `repository`, `platform` | Security map |
-| | `get_developer_security_files` | `context_id`, `paths` (1–10), `offset` (page past each card's top 5 per kind) | File cards |
+| | `get_developer_security_files` | `context_id`, `paths` (1–10), `offset` (one path only: page past its top 5 per kind) | File cards |
 | | `get_developer_security_details` | `context_id`, `issue_ids`, `safeguard_ids`, `component_ids` (≤10 each), `guardrail_categories` (≤5), `guardrail_offset` (page rules past `guardrails_total`) | Full text |
 | | `report_developer_security_context_outcome` | `context_id`, `issue_ids` | Recorded outcome |
 | Security plan | `create_developer_security_plan` | `code_references`, `title`, `markdown` | Plan with `id`, `security_review_id` |

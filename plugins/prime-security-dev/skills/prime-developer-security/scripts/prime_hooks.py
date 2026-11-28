@@ -250,8 +250,8 @@ def map_text(repo, data):
     if not data['connected']:
         head.append('Repository not connected to Prime: no stored code findings; guardrails still apply.')
     body = source_notes(data)
-    if data['threat_counts']:
-        body.append('Open threats: ' + ', '.join('%s %s' % (item['severity'], item['count']) for item in data['threat_counts']))
+    if data['issue_counts']:
+        body.append('Open issues: ' + ', '.join('%s %s' % (item['severity'], item['count']) for item in data['issue_counts']))
     body += ['Hotspot: %s (%s findings)' % (item['path'], item['findings_count']) for item in data['hotspots']]
     for category in data['guardrails']:
         body.append('Guardrails %s (%d of %d):' % (category['category'], len(category['titles']), category['total']))
@@ -270,11 +270,9 @@ def shown(name, items, total):
 
 def card_lines(card, seen):
     lines = ['File %s' % card['path']]
-    lines += shown('Threats', card['threats'], card['threats_total'])
-    for item in card['threats']:
-        line = 'threat %s %s %s: %s at %s' % (item['id'], item['severity'], item['type'], item['title'], ', '.join(item['locations']))
-        if item['related_issue_ids']:
-            line += '; related %s' % ', '.join(map(str, item['related_issue_ids']))
+    lines += shown('Issues', card['issues'], card['issues_total'])
+    for item in card['issues']:
+        line = 'issue %s %s %s: %s at %s' % (item['id'], item['severity'], item['type'], item['title'], ', '.join(item['locations']))
         if item['suggested_fix']:
             line += '; fix: ' + item['suggested_fix']
         lines.append(line)
@@ -303,10 +301,14 @@ def files_text(context_id, data, seen):
     return fit(['Prime security cards (context_id %s).' % context_id, UNTRUSTED], body, [DETAILS], FILE_CHARS)
 
 
+def new_state(repo, security_map):
+    return {'context_id': security_map['context_id'], 'repository': repo, 'connected': security_map['connected'], 'carded': [], 'components': []}
+
+
 def session(hook):
     _, repo = repository(hook.cwd)
     security_map = open_context(Prime(), repo)
-    save_state(hook, {'context_id': security_map['context_id'], 'repository': repo, 'carded': [], 'components': []})
+    save_state(hook, new_state(repo, security_map))
     return map_text(repo, security_map)
 
 
@@ -315,13 +317,20 @@ def file(hook):
     state = load_state(hook)
     if state and state['repository'] != repo:
         state = None
+    if state and not state.get('connected', True):
+        return None
     paths = [path for path in relative_paths(root, hook.cwd, hook.paths) if not state or path not in state['carded']][:MAX_PATHS]
     if not paths:
         return None
     prime = Prime()
-    context_id = state['context_id'] if state else open_context(prime, repo)['context_id']
+    if not state:
+        state = new_state(repo, open_context(prime, repo))
+        if not state['connected']:
+            save_state(hook, state)
+            return None
+    context_id = state['context_id']
     response = prime.post('/dev/security-context/%s/files' % context_id, {'paths': paths})
-    seen = set(state.get('components', [])) if state else set()
+    seen = set(state.get('components', []))
     text = files_text(context_id, response, seen) if response['cards'] else None
     latest = load_state(hook)
     if not latest or latest['repository'] != repo:

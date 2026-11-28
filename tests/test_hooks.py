@@ -18,17 +18,17 @@ RUN = ("import pwd, runpy, sys, types; home = sys.argv.pop(1); "
        "pwd.getpwuid = lambda uid: types.SimpleNamespace(pw_dir=home); runpy.run_path(%r, run_name='__main__')" % str(SCRIPT))
 
 
-def security_map(size=1):
-    return {'context_id': CONTEXT_ID, 'connected': True, 'modules': [{'id': 1, 'name': 'payments'}],
-            'threat_counts': [{'severity': 'HIGH', 'count': 2}], 'hotspots': [{'path': 'src/api', 'findings_count': 4}],
+def security_map(size=1, connected=True):
+    return {'context_id': CONTEXT_ID, 'connected': connected, 'modules': [{'id': 1, 'name': 'payments'}],
+            'issue_counts': [{'severity': 'HIGH', 'count': 2}], 'hotspots': [{'path': 'src/api', 'findings_count': 4}],
             'guardrails': [{'category': 'AUTHENTICATION', 'total': size, 'titles': ['Require MFA for admin routes ' * size] * size}],
             'unavailable_sources': [], 'truncated_sources': [], 'limitations': []}
 
 
 def card(path, size=1):
-    return {'path': path, 'threats_total': size + 1, 'safeguards_total': 0, 'components_total': 1, 'design_attack_vectors_total': 1,
-            'threats': [{'id': 7, 'related_issue_ids': [8], 'title': 'SQL injection ' * size, 'type': 'CODE_THREAT', 'severity': 'HIGH',
-                         'locations': [path + ':12'], 'suggested_fix': 'Use bound parameters'}] * size,
+    return {'path': path, 'issues_total': size + 1, 'safeguards_total': 0, 'components_total': 1, 'design_attack_vectors_total': 1,
+            'issues': [{'id': 7, 'title': 'SQL injection ' * size, 'type': 'CODE_THREAT', 'severity': 'HIGH',
+                        'locations': [path + ':12'], 'suggested_fix': 'Use bound parameters'}] * size,
             'safeguards': [], 'components': [{'external_id': 'c1', 'name': 'Checkout API', 'role': 'api', 'security_controls': ['session auth']}],
             'design_attack_vectors': [{'id': 'v1', 'name': 'Order tampering', 'component_id': 'c1'}]}
 
@@ -39,7 +39,7 @@ class FakePrime(BaseHTTPRequestHandler):
         self.server.requests.append((self.path, self.headers['Authorization'], body))
         size = self.server.size
         if self.path == '/dev/security-context':
-            response = security_map(size)
+            response = security_map(size, self.server.connected)
         else:
             response = {'cards': [card(path, size) for path in body['paths']], 'unavailable_sources': [],
                         'truncated_sources': [], 'limitations': ['Stored analysis only']}
@@ -76,6 +76,7 @@ class HookTests(unittest.TestCase):
     def setUp(self):
         self.server.requests = []
         self.server.size = 1
+        self.server.connected = True
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
@@ -135,7 +136,7 @@ class HookTests(unittest.TestCase):
                 key = 'conversation_id' if name == 'cursor' else 'sessionId' if name == 'copilot' else 'session_id'
                 output = self.invoke({**payload, key: name, 'cwd': str(self.repo)}, *args)
                 text = json.dumps(output)
-                self.assertIn('threat 7 HIGH CODE_THREAT', text)
+                self.assertIn('issue 7 HIGH CODE_THREAT', text)
                 self.assertIn('Use bound parameters', text)
                 self.assertEqual(self.server.requests[-1][2], {'paths': paths})
                 self.assertEqual(self.server.requests[-2][0], '/dev/security-context')  # no session state yet: map first
@@ -153,6 +154,19 @@ class HookTests(unittest.TestCase):
         self.assertEqual(self.invoke(outside, 'file'), {})
         self.assertEqual([request[0] for request in self.server.requests],
                          ['/dev/security-context'] + ['/dev/security-context/%s/files' % CONTEXT_ID] * 2)
+
+    def test_unconnected_repository_gets_no_file_cards(self):
+        self.approve()
+        self.server.connected = False
+        session = {'hook_event_name': 'SessionStart', 'session_id': 's', 'cwd': str(self.repo)}
+        read = {**session, 'hook_event_name': 'PostToolUse', 'tool_input': {'file_path': str(self.repo / 'a.py')}}
+        for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
+            with self.subTest(session_id=session_id):
+                if pushed:
+                    self.invoke({**session, 'session_id': session_id}, 'session')
+                self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})
+                self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})
+        self.assertEqual([request[0] for request in self.server.requests], ['/dev/security-context'] * 2)
 
     def test_unapproved_origin_or_missing_token_falls_back_without_requests(self):
         session = {'hook_event_name': 'SessionStart', 'session_id': 's', 'cwd': str(self.repo)}
@@ -183,7 +197,7 @@ class HookTests(unittest.TestCase):
         read = {**session, 'hook_event_name': 'PostToolUse', 'tool_input': {'command': patch}}
         text = self.invoke(read, 'file')['hookSpecificOutput']['additionalContext']
         self.assertLessEqual(len(text), 4000)
-        self.assertIn('Threats (60 of 61)', text)
+        self.assertIn('Issues (60 of 61)', text)
         self.assertIn('more lines omitted', text)
         self.assertEqual(len(self.server.requests[-1][2]['paths']), 10)
 

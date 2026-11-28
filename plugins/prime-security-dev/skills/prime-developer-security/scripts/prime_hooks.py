@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import pwd
 import re
 import stat
 import subprocess
@@ -46,31 +45,30 @@ REMINDER = ('Use the prime-developer-security skill before meaningful coding act
 
 @dataclass
 class Hook:
-    client: str
     session_id: str
     cwd: str
     paths: list
 
 
-def parse_hook(payload, copilot):
-    if copilot:
+def parse_hook(payload, client):
+    if client == 'copilot':
         args = payload.get('toolArgs') or {}
         if isinstance(args, str):
             args = json.loads(args)
-        return Hook('copilot', payload['sessionId'], payload['cwd'], [args.get(key) for key in ('path', 'file_path', 'filePath')])
+        return Hook(payload['sessionId'], payload['cwd'], [args.get(key) for key in ('path', 'file_path', 'filePath')])
     tool_input = payload.get('tool_input') or {}
-    if 'conversation_id' in payload:
+    if client == 'cursor':
         cwd = payload.get('cwd') or payload['workspace_roots'][0]
-        return Hook('cursor', payload['conversation_id'], cwd, [tool_input.get('file_path') or tool_input.get('path')])
+        return Hook(payload['conversation_id'], cwd, [tool_input.get('file_path') or tool_input.get('path')])
     patch = tool_input.get('command') or tool_input.get('patch') or ''
     paths = [tool_input.get('file_path') or tool_input.get('notebook_path')] + PATCH_PATH.findall(patch)
-    return Hook('claude', payload['session_id'], payload['cwd'], paths)
+    return Hook(payload['session_id'], payload['cwd'], paths)
 
 
-def hook_output(hook, event, text):
-    if hook.client == 'copilot':
+def hook_output(client, event, text):
+    if client == 'copilot':
         return {'additionalContext': text}
-    if hook.client == 'cursor':
+    if client == 'cursor':
         return {'additional_context': text}
     return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext': text}}
 
@@ -91,7 +89,11 @@ def write_private(path, text):
         raise ValueError('Unsafe private directory')
     with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=path.parent, delete=False) as stream:
         stream.write(text)
-    os.replace(stream.name, path)
+    try:
+        os.replace(stream.name, path)
+    except OSError:
+        os.unlink(stream.name)
+        raise
 
 
 def normalize_origin(value):
@@ -107,6 +109,7 @@ def normalize_origin(value):
 
 
 def approval_file():
+    import pwd
     return Path(pwd.getpwuid(os.getuid()).pw_dir) / '.config/prime-security/approved-origins.json'
 
 
@@ -157,10 +160,14 @@ class Prime:
         request = Request(self.origin + path, data=json.dumps(body).encode(), method='POST', headers={
             'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json', 'Accept': 'application/json',
             'User-Agent': 'prime-security-dev-hooks'})
+        data = b''
         with self.opener.open(request, timeout=remaining) as response:
-            data = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(data) > MAX_RESPONSE_BYTES:
-            raise ValueError('Response too large')
+            while chunk := response.read1(65536):
+                data += chunk
+                if time.monotonic() > self.deadline:
+                    raise TimeoutError('Prime budget exceeded')
+                if len(data) > MAX_RESPONSE_BYTES:
+                    raise ValueError('Response too large')
         result = json.loads(data)
         if not isinstance(result, dict):
             raise ValueError('Unexpected response')
@@ -179,6 +186,8 @@ def repository(cwd):
     url = urlsplit(remote)
     platform = next(name for name in PLATFORMS if name in (url.hostname or '').lower())
     *organization, name = url.path.strip('/').removesuffix('.git').split('/')
+    if platform == 'bitbucket' and organization[:1] == ['scm']:
+        organization = organization[1:]
     if not organization or not all(organization) or not name:
         raise ValueError('Unrecognized remote')
     return root, {'organization': '/'.join(organization), 'repository': name, 'platform': platform}
@@ -233,7 +242,7 @@ def fit(head, body, tail, limit):
             break
         lines.append(line)
         budget -= len(line) + 1
-    return '\n'.join(lines + tail)
+    return '\n'.join(lines + tail), len(lines) - len(head)
 
 
 def source_notes(data):
@@ -256,10 +265,13 @@ def map_text(repo, data):
         body += ['- ' + title for title in category['titles']]
     if data['modules']:
         body.append('Modules: ' + ', '.join(module['name'] for module in data['modules']))
-    tail = ['Security cards for files you read or edit arrive automatically; for other files or directories call '
-            'get_developer_security_files with this context_id.',
-            DETAILS + ' Pass guardrail_categories for a category\'s full rules.']
-    return fit(head, body, tail, SESSION_CHARS)
+    tail = [DETAILS + ' Pass guardrail_categories for a category\'s full rules.']
+    if data['connected']:
+        tail.insert(0, 'Security cards for files you read or edit arrive automatically; for other files or directories call '
+                       'get_developer_security_files with this context_id.')
+    else:
+        tail.insert(0, 'Guardrails still apply.')
+    return fit(head, body, tail, SESSION_CHARS)[0]
 
 
 def shown(name, items, total):
@@ -288,15 +300,21 @@ def card_lines(card, seen):
     lines += shown('Design attack vectors', vectors, card['design_attack_vectors_total'] - len(card['design_attack_vectors']) + len(vectors))
     lines += ['design_attack_vector %s: %s (component %s)' % (item['id'], item['name'], item['component_id'])
               for item in vectors]
-    seen.update(item['external_id'] for item in new)
-    return lines
+    return lines, {item['external_id'] for item in new}
 
 
-def files_text(context_id, data, seen):
-    body = source_notes(data)
+def files_text(context_id, data, seen, skipped):
+    body, blocks = source_notes(data), []
     for card in data['cards']:
-        body += card_lines(card, seen)
-    return fit(['Prime security cards (context_id %s).' % context_id, UNTRUSTED], body, [DETAILS], FILE_CHARS)
+        lines, new = card_lines(card, seen)
+        seen = seen | new
+        blocks.append((card['path'], len(body), len(body) + len(lines), new))
+        body += lines
+    tail = [clip('Not carded (over %d paths): %s. Call get_developer_security_files for them.' % (MAX_PATHS, ', '.join(skipped)))] if skipped else []
+    text, kept = fit(['Prime security cards (context_id %s).' % context_id, UNTRUSTED], body, tail + [DETAILS], FILE_CHARS)
+    carded = [path for path, start, _, _ in blocks if start < kept]
+    components = set().union(*(new for _, _, end, new in blocks if end <= kept))
+    return text, carded, components
 
 
 def new_state(repo, security_map):
@@ -304,6 +322,12 @@ def new_state(repo, security_map):
 
 
 def session(hook):
+    for path in state_path(hook.session_id).parent.glob('*.json'):
+        try:
+            if time.time() - path.stat().st_mtime > 7 * 86400:
+                path.unlink()
+        except OSError:
+            pass
     _, repo = repository(hook.cwd)
     security_map = open_context(Prime(), repo)
     save_state(hook, new_state(repo, security_map))
@@ -317,7 +341,8 @@ def file(hook):
         state = None
     if state and not state['connected']:
         return None
-    paths = [path for path in relative_paths(root, hook.cwd, hook.paths) if not state or path not in state['carded']][:MAX_PATHS]
+    pending = [path for path in relative_paths(root, hook.cwd, hook.paths) if not state or path not in state['carded']]
+    paths, skipped = pending[:MAX_PATHS], pending[MAX_PATHS:]
     if not paths:
         return None
     prime = Prime()
@@ -328,13 +353,12 @@ def file(hook):
             return None
     context_id = state['context_id']
     response = prime.post('/dev/security-context/%s/files' % context_id, {'paths': paths})
-    seen = set(state['components'])
-    text = files_text(context_id, response, seen) if response['cards'] else None
+    text, carded, components = files_text(context_id, response, set(state['components']), skipped)
     latest = load_state(hook)
     if not latest or latest['repository'] != repo:
         latest = state
-    latest['carded'] = list(dict.fromkeys(latest['carded'] + paths))
-    latest['components'] = list(dict.fromkeys(latest['components'] + sorted(seen)))
+    latest['carded'] = list(dict.fromkeys(latest['carded'] + carded))
+    latest['components'] = list(dict.fromkeys(latest['components'] + sorted(components)))
     save_state(hook, latest)
     return text
 
@@ -352,16 +376,16 @@ def main(args):
         print('{}')
         return 0
     mode = args[0]
+    client = 'copilot' if len(args) == 3 else 'claude'
     try:
-        hook = parse_hook(json.load(sys.stdin), len(args) == 3)
-    except Exception:
-        print('{}')
-        return 0
-    try:
+        payload = json.load(sys.stdin)
+        if client == 'claude' and 'conversation_id' in payload:
+            client = 'cursor'
+        hook = parse_hook(payload, client)
         text = session(hook) if mode == 'session' else file(hook)
     except Exception:
         text = REMINDER if mode == 'session' else None
-    print(json.dumps(hook_output(hook, 'SessionStart' if mode == 'session' else 'PostToolUse', text) if text else {}))
+    print(json.dumps(hook_output(client, 'SessionStart' if mode == 'session' else 'PostToolUse', text) if text else {}))
     return 0
 
 

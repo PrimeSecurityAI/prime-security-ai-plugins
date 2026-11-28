@@ -38,7 +38,7 @@ The **skill alone** does not run automatically and does not connect the MCP serv
 | OpenCode 2.x | Every model request | Manual | Yes |
 | Pi | Every agent run | MCP extension | Yes |
 
-Hooks send only the repository identity and relative paths, spend at most three seconds on the network and time out after five; each file gets one card per session. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
+Hooks send only the repository identity and relative paths, spend at most 2.5 seconds on the network and time out after five; each file gets one card per session. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
 
 Install the plugin **or** the skill for a given client, not both; both together duplicate the skill.
 

@@ -22,7 +22,8 @@ def security_map(size=1, connected=True):
     return {'context_id': CONTEXT_ID, 'connected': connected, 'modules': [{'id': 1, 'name': 'payments'}],
             'issue_counts': [{'severity': 'HIGH', 'count': 2}], 'hotspots': [{'path': 'src/api', 'findings_count': 4}],
             'guardrails': [{'category': 'AUTHENTICATION', 'total': size, 'titles': ['Require MFA for admin routes ' * size] * size}],
-            'unavailable_sources': [], 'truncated_sources': [], 'limitations': []}
+            'unavailable_sources': [], 'truncated_sources': [],
+            'limitations': [] if connected else ['Repository is not connected to Prime: no stored code findings']}
 
 
 def card(path, size=1):
@@ -116,6 +117,9 @@ class HookTests(unittest.TestCase):
                     self.assertIn(expected, text)
         self.assertEqual(self.server.requests[-1], ('/dev/security-context', 'Bearer ' + TOKEN,
                                                     {'organization': 'group/sub', 'repository': 'repo', 'platform': 'gitlab'}))
+        subprocess.run(['git', '-C', str(self.repo), 'remote', 'set-url', 'origin', 'https://bitbucket.example.com/scm/PROJ/repo.git'], check=True)
+        self.invoke(cases[0][1], 'session')
+        self.assertEqual(self.server.requests[-1][2], {'organization': 'PROJ', 'repository': 'repo', 'platform': 'bitbucket'})
 
     def test_file_cards_for_each_client_payload(self):
         self.approve()
@@ -163,7 +167,10 @@ class HookTests(unittest.TestCase):
         for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
             with self.subTest(session_id=session_id):
                 if pushed:
-                    self.invoke({**session, 'session_id': session_id}, 'session')
+                    text = self.invoke({**session, 'session_id': session_id}, 'session')['hookSpecificOutput']['additionalContext']
+                    self.assertEqual(text.count('not connected'), 1)
+                    self.assertIn('Guardrails still apply', text)
+                    self.assertNotIn('get_developer_security_files', text)
                 self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})
                 self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})
         self.assertEqual([request[0] for request in self.server.requests], ['/dev/security-context'] * 2)
@@ -199,10 +206,19 @@ class HookTests(unittest.TestCase):
         self.assertLessEqual(len(text), 4000)
         self.assertIn('Issues (60 of 61)', text)
         self.assertIn('more lines omitted', text)
-        self.assertEqual(len(self.server.requests[-1][2]['paths']), 10)
+        self.assertIn('Not carded (over 10 paths): f10.py, f11.py.', text)
+        self.assertEqual(self.server.requests[-1][2]['paths'], ['f%d.py' % index for index in range(10)])
+        self.assertIn('File f1.py', self.invoke(read, 'file')['hookSpecificOutput']['additionalContext'])
+        self.assertEqual(self.server.requests[-1][2]['paths'], ['f%d.py' % index for index in range(1, 11)])
 
     def test_malformed_payload_is_advisory_and_does_not_echo_data(self):
-        self.assertEqual(self.invoke(['private-payload'], 'session'), {})
+        for payload, args, context in ((['private-payload'], ('session',), lambda output: output['hookSpecificOutput']['additionalContext']),
+                                       ({'cwd': str(self.repo)}, ('session', '--format', 'copilot'), lambda output: output['additionalContext'])):
+            with self.subTest(payload=payload):
+                output = self.invoke(payload, *args)
+                self.assertIn('get_developer_security_map', context(output))
+                self.assertNotIn('private-payload', json.dumps(output))
+        self.assertEqual(self.invoke(['private-payload'], 'file'), {})
 
     def test_unknown_arguments_are_advisory(self):
         self.assertEqual(self.invoke({'hook_event_name': 'SessionStart'}, 'session', '--format', 'other'), {})

@@ -6,7 +6,7 @@ All tools are on the Prime MCP server and act as the signed-in user. The plugin 
 |---|---|---|---|
 | Security context | `get_developer_security_map` | `organization`, `repository`, `platform` | Security map |
 | | `get_developer_security_files` | `context_id`, `paths` (1–10) | File cards |
-| | `get_developer_security_details` | `context_id`, `issue_ids`, `safeguard_ids`, `component_ids`, `design_attack_vector_ids` (≤10 each), `guardrail_categories` (≤5) | Full text |
+| | `get_developer_security_details` | `context_id`, `issue_ids`, `safeguard_ids`, `component_ids` (≤10 each), `guardrail_categories` (≤5) | Full text |
 | | `report_developer_security_context_outcome` | `context_id`, `issue_ids` | Recorded outcome |
 | Security plan | `create_developer_security_plan` | `code_references`, `title`, `markdown` | Plan with `id`, `security_review_id` |
 | | `get_developer_security_plan` | `plan_id` | Plan with `security_review` |
@@ -23,9 +23,9 @@ All tools are on the Prime MCP server and act as the signed-in user. The plugin 
 
 ## Outputs
 
-Every security context response carries `unavailable_sources`, `truncated_sources` (more items exist than returned) and `limitations`.
+Every security context response carries `unavailable_sources`, and `truncated_sources` (more items exist than returned). All data is stored analysis; uncommitted code and current fixes are not verified.
 
-- Security map: `context_id`, `connected` (false when the repository is not connected to Prime: no stored code findings; guardrails still apply), `modules[] {id, name}`, `issue_counts[] {severity, count}` of open code issues, `hotspots[] {path, findings_count}`, `guardrails[] {category, total, titles[]}`.
+- Security map: `context_id`, `connected` (false when the repository is not connected to Prime: no stored code findings; guardrails still apply), `issue_counts {severity: count}` of open code issues, `hotspots[] {path, findings_count}`, `guardrails[] {category, total, titles[]}`.
 - File cards: `cards[]` with `path`, and for each kind a list plus its `*_total`:
   - `issues[]`: `{id, title, type, severity, locations[], suggested_fix}`
   - `safeguards[]`: `{id, title, assessment, locations[]}`
@@ -33,7 +33,7 @@ Every security context response carries `unavailable_sources`, `truncated_source
   - `design_attack_vectors[]`: `{id, name, component_id}`
 
   Paths without stored findings are omitted.
-- Details: `issues[]` (adds `description`, `steps`, `recommendations`), `safeguards[]` (`analysis_markdown`, `recommendations`), `components[]` (`description`, `security_controls[] {name, implementation_status, details}`), `design_attack_vectors[]` (`description`, `steps`, `security_review_title`), `guardrails[]` (full rules of the requested categories), `not_found` (unknown ids or ids outside the context).
+- Details: `issues[]` (adds `description`, `steps`, `recommendations`), `safeguards[]` (all `locations`, `analysis_markdown`, `recommendations`), `components[]` (`description`, `security_controls[] {id, name, implementation_status, details}`), `design_attack_vectors[]` of the requested components (`component_id`, `description`, `steps`, `security_review_title`), `guardrails[]` (full rules of the requested categories). Ids that are unknown or outside the repository are omitted.
 - `security_review`: `processing_status` `{job_status, design_doc_status, processing_progress_percent}`, `risk_score`, `summary`, `top_recommendations`, `policy_recommendations`, `attack_scenarios`, `stride_threats`, `linddun_threats`.
 - PR review: `id`, `review_state` (`PENDING`, `PROCESSING`, `WAITING_FOR_CATALOG`, `COMPLETED`, `FAILED`, `CANCELED`), `guardrail_issues`, `threat_issues`, `sca_issues`, `secret_issues`.
 

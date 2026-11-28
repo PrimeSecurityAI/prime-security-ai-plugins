@@ -246,7 +246,7 @@ def fit(head, body, tail, limit):
 
 
 def source_notes(data):
-    lines = ['Limitation: ' + item for item in data['limitations']]
+    lines = []
     if data['unavailable_sources']:
         lines.append('Unavailable sources: ' + ', '.join(data['unavailable_sources']))
     if data['truncated_sources']:
@@ -258,19 +258,17 @@ def map_text(repo, data):
     head = ['Prime security map for %s/%s (context_id %s).' % (repo['organization'], repo['repository'], data['context_id']), UNTRUSTED]
     body = source_notes(data)
     if data['issue_counts']:
-        body.append('Open issues: ' + ', '.join('%s %s' % (item['severity'], item['count']) for item in data['issue_counts']))
+        body.append('Open issues: ' + ', '.join('%s %s' % item for item in data['issue_counts'].items()))
     body += ['Hotspot: %s (%s findings)' % (item['path'], item['findings_count']) for item in data['hotspots']]
     for category in data['guardrails']:
         body.append('Guardrails %s (%d of %d):' % (category['category'], len(category['titles']), category['total']))
         body += ['- ' + title for title in category['titles']]
-    if data['modules']:
-        body.append('Modules: ' + ', '.join(module['name'] for module in data['modules']))
     tail = [DETAILS + ' Pass guardrail_categories for a category\'s full rules.']
     if data['connected']:
         tail.insert(0, 'Security cards for files you read or edit arrive automatically; for other files or directories call '
                        'get_developer_security_files with this context_id.')
     else:
-        tail.insert(0, 'Guardrails still apply.')
+        tail.insert(0, 'Repository is not connected to Prime: no stored code findings; guardrails still apply.')
     return fit(head, body, tail, SESSION_CHARS)[0]
 
 

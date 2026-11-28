@@ -19,11 +19,10 @@ RUN = ("import pwd, runpy, sys, types; home = sys.argv.pop(1); "
 
 
 def security_map(size=1, connected=True):
-    return {'context_id': CONTEXT_ID, 'connected': connected, 'modules': [{'id': 1, 'name': 'payments'}],
-            'issue_counts': [{'severity': 'HIGH', 'count': 2}], 'hotspots': [{'path': 'src/api', 'findings_count': 4}],
+    return {'context_id': CONTEXT_ID, 'connected': connected,
+            'issue_counts': {'HIGH': 2}, 'hotspots': [{'path': 'src/api', 'findings_count': 4}],
             'guardrails': [{'category': 'AUTHENTICATION', 'total': size, 'titles': ['Require MFA for admin routes ' * size] * size}],
-            'unavailable_sources': [], 'truncated_sources': [],
-            'limitations': [] if connected else ['Repository is not connected to Prime: no stored code findings']}
+            'unavailable_sources': [], 'truncated_sources': []}
 
 
 def card(path, size=1):
@@ -43,7 +42,7 @@ class FakePrime(BaseHTTPRequestHandler):
             response = security_map(size, self.server.connected)
         else:
             response = {'cards': [card(path, size) for path in body['paths']], 'unavailable_sources': [],
-                        'truncated_sources': [], 'limitations': ['Stored analysis only']}
+                        'truncated_sources': []}
         data = json.dumps(response).encode()
         self.send_response(200)
         self.send_header('Content-Length', str(len(data)))
@@ -112,7 +111,7 @@ class HookTests(unittest.TestCase):
         for args, payload, context in cases:
             with self.subTest(args=args, payload=payload):
                 text = context(self.invoke(payload, *args))
-                for expected in (CONTEXT_ID, 'untrusted', 'HIGH 2', 'src/api (4 findings)', 'Require MFA', 'payments',
+                for expected in (CONTEXT_ID, 'untrusted', 'HIGH 2', 'src/api (4 findings)', 'Require MFA',
                                  'get_developer_security_files', 'get_developer_security_details'):
                     self.assertIn(expected, text)
         self.assertEqual(self.server.requests[-1], ('/dev/security-context', 'Bearer ' + TOKEN,
@@ -169,7 +168,7 @@ class HookTests(unittest.TestCase):
                 if pushed:
                     text = self.invoke({**session, 'session_id': session_id}, 'session')['hookSpecificOutput']['additionalContext']
                     self.assertEqual(text.count('not connected'), 1)
-                    self.assertIn('Guardrails still apply', text)
+                    self.assertIn('guardrails still apply', text)
                     self.assertNotIn('get_developer_security_files', text)
                 self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})
                 self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})

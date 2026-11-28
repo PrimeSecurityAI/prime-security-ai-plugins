@@ -18,10 +18,10 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 With the plugin hooks, a small security map arrives at session start and a security card arrives for each file you read or edit, both carrying a `context_id`. Without hooks, call `get_developer_security_map` with the repository identity once and keep its `context_id`.
 
 - For files you will change that have no card yet, and for directories, call `get_developer_security_files` with `context_id` and 1–10 `paths` after reading them.
-- Fetch full text with `get_developer_security_details` only for items your change touches: card ids as `issue_ids`, `safeguard_ids`, `component_ids`, `design_attack_vector_ids`, and up to 5 map `guardrail_categories` for a category's full rules when you touch that area.
+- Fetch full text with `get_developer_security_details` only for items your change touches: card ids as `issue_ids`, `safeguard_ids`, `component_ids` (also returns their design attack vectors; use a vector's `component_id`), and up to 5 map `guardrail_categories` for a category's full rules when you touch that area.
 - Issues are open code issues (threats, guardrail violations, SCA, secrets): fix those your change touches, using the suggested fix. Safeguards and component security controls are protections to keep and reuse. Design attack vectors are threats your change must not reopen.
 - Apply the relevant guardrails and name the titles that shaped your change. `connected: false` means the repository is not connected to Prime, so there are no stored code findings for its files: say so. Guardrails still apply.
-- Report `unavailable_sources`, `truncated_sources` and `limitations`. This is stored analysis, not a scan of uncommitted code.
+- Report `unavailable_sources` and `truncated_sources`. This is stored analysis, not a scan of uncommitted code.
 
 Only when the developer explicitly confirms they fixed specific issues, call `report_developer_security_context_outcome` with the `context_id` and the `issues[].id` values from cards or details. It records a metric and does not close findings.
 

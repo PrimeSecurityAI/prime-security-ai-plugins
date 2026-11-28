@@ -25,12 +25,17 @@ def security_map(size=1, connected=True):
             'unavailable_sources': [], 'truncated_sources': []}
 
 
+def page(results, total):
+    return {'results': results, 'size': len(results), 'limit': 5, 'offset': 0, 'total': total, 'has_next': total > len(results)}
+
+
 def card(path, size=1):
-    return {'path': path, 'issues_total': size + 1, 'safeguards_total': 0, 'components_total': 1, 'design_attack_vectors_total': 1,
-            'issues': [{'id': 7, 'title': 'SQL injection ' * size, 'type': 'CODE_THREAT', 'severity': 'HIGH',
-                        'locations': [path + ':12'], 'suggested_fix': 'Use bound parameters'}] * size,
-            'safeguards': [], 'components': [{'external_id': 'c1', 'name': 'Checkout API', 'role': 'api', 'security_controls': ['session auth']}],
-            'design_attack_vectors': [{'id': 'v1', 'name': 'Order tampering', 'component_id': 'c1'}]}
+    return {'path': path,
+            'issues': page([{'id': 7, 'title': 'SQL injection ' * size, 'type': 'CODE_THREAT', 'severity': 'HIGH',
+                             'locations': [path + ':12'], 'suggested_fix': 'Use bound parameters'}] * size, size + 1),
+            'safeguards': page([], 0),
+            'components': page([{'external_id': 'c1', 'name': 'Checkout API', 'role': 'api', 'security_controls': ['session auth']}], 1),
+            'design_attack_vectors': page([{'id': 'v1', 'name': 'Order tampering', 'component_id': 'c1'}], 1)}
 
 
 class FakePrime(BaseHTTPRequestHandler):

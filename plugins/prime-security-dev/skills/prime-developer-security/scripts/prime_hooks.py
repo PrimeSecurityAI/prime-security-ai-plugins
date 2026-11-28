@@ -30,7 +30,6 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 NETWORK_SECONDS = 2.5
 SESSION_CHARS = 6000
 FILE_CHARS = 4000
-CARD_ITEMS = 5
 LINE_CHARS = 500
 MAX_PATHS = 10
 PLATFORMS = ('github', 'gitlab', 'bitbucket')
@@ -278,33 +277,35 @@ def shown(name, items, total):
 
 
 def card_lines(card, seen):
+    issues, safeguards, components, vectors = (card[kind] for kind in ('issues', 'safeguards', 'components', 'design_attack_vectors'))
     lines = ['File %s' % card['path']]
-    lines += shown('Issues', card['issues'], card['issues_total'])
-    for item in card['issues']:
+    lines += shown('Issues', issues['results'], issues['total'])
+    for item in issues['results']:
         line = 'issue %s %s %s: %s at %s' % (item['id'], item['severity'], item['type'], item['title'], ', '.join(item['locations']))
         if item['suggested_fix']:
             line += '; fix: ' + item['suggested_fix']
         lines.append(line)
-    lines += shown('Safeguards', card['safeguards'], card['safeguards_total'])
+    lines += shown('Safeguards', safeguards['results'], safeguards['total'])
     lines += ['safeguard %s %s: %s at %s' % (item['id'], item['assessment'], item['title'], ', '.join(item['locations']))
-              for item in card['safeguards']]
-    new = [item for item in card['components'] if item['external_id'] not in seen]
-    earlier = [item['name'] for item in card['components'] if item['external_id'] in seen]
-    lines += shown('Components', new, card['components_total'] - len(earlier))
+              for item in safeguards['results']]
+    new = [item for item in components['results'] if item['external_id'] not in seen]
+    earlier = [item['name'] for item in components['results'] if item['external_id'] in seen]
+    lines += shown('Components', new, components['total'] - len(earlier))
     lines += ['component %s %s (%s); controls: %s' % (item['external_id'], item['name'], item['role'], ', '.join(item['security_controls']))
               for item in new]
     if earlier:
         lines.append('Part of (shown earlier): ' + ', '.join(earlier))
-    vectors = [item for item in card['design_attack_vectors'] if item['component_id'] not in seen]
-    lines += shown('Design attack vectors', vectors, card['design_attack_vectors_total'] - len(card['design_attack_vectors']) + len(vectors))
+    fresh = [item for item in vectors['results'] if item['component_id'] not in seen]
+    lines += shown('Design attack vectors', fresh, vectors['total'] - vectors['size'] + len(fresh))
     lines += ['design_attack_vector %s: %s (component %s)' % (item['id'], item['name'], item['component_id'])
-              for item in vectors]
-    kinds = ('issues', 'safeguards', 'components')
-    if any(len(card[kind]) < min(card[kind + '_total'], CARD_ITEMS) for kind in kinds):
+              for item in fresh]
+    paged = [page for page in (issues, safeguards, components) if page['has_next']]
+    if any(page['size'] < page['limit'] for page in paged):
         lines.append('More items: call get_developer_security_files with only paths ["%s"]' % card['path'])
-    elif any(card[kind + '_total'] > len(card[kind]) for kind in kinds):
-        lines.append('More items: call get_developer_security_files with paths ["%s"] and offset %d' % (card['path'], CARD_ITEMS))
-    if card['design_attack_vectors_total'] > len(card['design_attack_vectors']):
+    elif paged:
+        lines.append('More items: call get_developer_security_files with paths ["%s"] and offset %d'
+                     % (card['path'], paged[0]['offset'] + paged[0]['limit']))
+    if vectors['has_next']:
         lines.append('All design attack vectors of a component: get_developer_security_details with its component_ids')
     return lines, {item['external_id'] for item in new}
 

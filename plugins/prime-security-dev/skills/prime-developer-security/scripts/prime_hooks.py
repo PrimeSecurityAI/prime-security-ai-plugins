@@ -298,6 +298,10 @@ def card_lines(card, seen):
     lines += shown('Design attack vectors', vectors, card['design_attack_vectors_total'] - len(card['design_attack_vectors']) + len(vectors))
     lines += ['design_attack_vector %s: %s (component %s)' % (item['id'], item['name'], item['component_id'])
               for item in vectors]
+    kinds = ('issues', 'safeguards', 'components', 'design_attack_vectors')
+    if any(card[kind + '_total'] > len(card[kind]) for kind in kinds):
+        lines.append('More items: call get_developer_security_files with paths ["%s"] and offset %d'
+                     % (card['path'], max(len(card[kind]) for kind in kinds)))
     return lines, {item['external_id'] for item in new}
 
 

@@ -17,7 +17,7 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 
 With the plugin hooks, a small security map arrives at session start and a security card arrives for each file you read or edit, both carrying a `context_id`. Without hooks, call `get_developer_security_map` with the repository identity once and keep its `context_id`.
 
-- For files you will change that have no card yet, and for directories, call `get_developer_security_files` with `context_id` and 1–10 `paths` after reading them.
+- For files you will change that have no card yet, and for directories, call `get_developer_security_files` with `context_id` and 1–10 `paths` after reading them. A card lists the top 5 items per kind; when a `*_total` is larger, call again with that path and `offset` 5, 10, … for the rest. Page guardrail rules with `guardrail_offset` the same way.
 - Fetch full text with `get_developer_security_details` only for items your change touches: card ids as `issue_ids`, `safeguard_ids`, `component_ids` (also returns their design attack vectors; use a vector's `component_id`), and up to 5 map `guardrail_categories` for a category's full rules when you touch that area.
 - Issues are open code issues (threats, guardrail violations, SCA, secrets): fix those your change touches, using the suggested fix. Safeguards and component security controls are protections to keep and reuse. Design attack vectors are threats your change must not reopen.
 - Apply the relevant guardrails and name the titles that shaped your change. `connected: false` means the repository is not connected to Prime, so there are no stored code findings for its files: say so. Guardrails still apply.

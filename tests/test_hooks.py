@@ -41,10 +41,10 @@ def card(path, size=1):
 class FakePrime(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.requests.append((self.path, self.headers['Authorization'], None))
-        if self.path == '/dev/settings':
-            self.reply({'dev_guardrails_enabled': self.server.advanced, 'security_plan_enabled': False})
+        if not self.server.enabled:
+            self.reply({'type': 'E2107-DeveloperSecurityNotEnabled'}, 403)
         else:
-            self.reply({'developer_security_enabled': self.server.enabled})
+            self.reply({'dev_guardrails_enabled': self.server.guardrails, 'advanced_enabled': self.server.advanced})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -57,9 +57,9 @@ class FakePrime(BaseHTTPRequestHandler):
                         'truncated_sources': []}
         self.reply(response)
 
-    def reply(self, response):
+    def reply(self, response, status=200):
         data = json.dumps(response).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -93,6 +93,7 @@ class HookTests(unittest.TestCase):
         self.server.size = 1
         self.server.connected = True
         self.server.enabled = True
+        self.server.guardrails = True
         self.server.advanced = True
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -174,25 +175,29 @@ class HookTests(unittest.TestCase):
         outside = {**read, 'tool_input': {'file_path': str(self.home / 'other.py')}}
         self.assertEqual(self.invoke(outside, 'file'), {})
         self.assertEqual([request[0] for request in self.server.requests],
-                         ['/dev/capabilities', '/dev/settings', '/dev/security-context']
-                         + ['/dev/security-context/%s/files' % CONTEXT_ID] * 2)
+                         ['/dev/settings', '/dev/security-context'] + ['/dev/security-context/%s/files' % CONTEXT_ID] * 2)
 
     def test_unconnected_repository_base_mode_or_disabled_account_gets_no_file_cards(self):
         self.approve()
         session = {'hook_event_name': 'SessionStart', 'session_id': 's', 'cwd': str(self.repo)}
         read = {**session, 'hook_event_name': 'PostToolUse', 'tool_input': {'file_path': str(self.repo / 'a.py')}}
+        mapped = ['/dev/settings', '/dev/security-context']
         cases = (
-            ('unconnected', True, True, ['not connected', 'guardrails still apply'],
-             ['/dev/capabilities', '/dev/settings', '/dev/security-context']),
-            ('base', True, False, ['Use the prime-code-guardrails skill'], ['/dev/capabilities', '/dev/settings']),
-            ('disabled', False, True, ['contact their account team or Prime admin'], ['/dev/capabilities']),
+            ('unconnected', False, True, True, True, ['not connected', 'guardrails still apply'], mapped),
+            ('base', True, True, True, False, ['Require MFA', 'guardrail_categories'], mapped),
+            ('guardrails-off', True, True, False, True, [], ['/dev/settings']),
+            ('disabled', True, False, True, True, ['contact their account team or Prime admin'], ['/dev/settings']),
         )
-        for name, enabled, advanced, notices, opened in cases:
-            self.server.connected, self.server.enabled, self.server.advanced, self.server.requests = False, enabled, advanced, []
+        for name, connected, enabled, guardrails, advanced, notices, opened in cases:
+            self.server.connected, self.server.enabled, self.server.guardrails = connected, enabled, guardrails
+            self.server.advanced, self.server.requests = advanced, []
             for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
                 with self.subTest(case=name, session_id=session_id):
                     if pushed:
-                        text = self.invoke({**session, 'session_id': name + session_id}, 'session')['hookSpecificOutput']['additionalContext']
+                        output = self.invoke({**session, 'session_id': name + session_id}, 'session')
+                        if not notices:
+                            self.assertEqual(output, {})
+                        text = json.dumps(output)
                         for notice in notices:
                             self.assertIn(notice, text)
                         self.assertNotIn('get_developer_security_files', text)

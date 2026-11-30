@@ -1,6 +1,6 @@
 ---
 name: prime-developer-security
-description: Use when implementing features, fixing bugs, refactoring or writing tests, to apply the organization's Prime Security guardrails and security context; also when asked for a Prime security review of a plan or a pull request. Needs the Prime developer tools; when they are not available, use prime-code-guardrails instead.
+description: Use when implementing features, fixing bugs, refactoring or writing tests, to apply the organization's Prime Security guardrails and security context; also when asked for a Prime security review of a plan or a pull request.
 ---
 
 # Prime developer security
@@ -22,6 +22,8 @@ With the plugin hooks, a small security map arrives at session start and a secur
 - Issues are open code issues (threats, guardrail violations, SCA, secrets): fix those your change touches, using the suggested fix. Safeguards and component security controls are protections to keep and reuse. Design attack vectors are threats your change must not reopen.
 - Apply the relevant guardrails and name the titles that shaped your change. `connected: false` means the repository is not connected to Prime, so there are no stored code findings for its files: say so. Guardrails still apply.
 - Report `unavailable_sources` and `truncated_sources`. This is stored analysis, not a scan of uncommitted code.
+
+Accounts with base developer security get guardrails only: the map lists guardrail titles, and details take only `guardrail_categories`. Files, other details, outcomes, plan reviews and PR reviews return 409 `developer_feature_disabled` for them.
 
 Only when the developer explicitly confirms they fixed specific issues, call `report_developer_security_context_outcome` with the `context_id` and the `issues[].id` values from cards or details. It records a metric and does not close findings.
 
@@ -46,8 +48,7 @@ Report Prime's results only. Do not review the diff yourself in their place.
 ## Errors
 
 - 403 developer security not enabled: tell the user once to contact their account team or Prime admin to enable it, and don't call Prime developer tools again in this session.
-- Developer tools missing while the account has developer security: use the prime-code-guardrails skill.
-- 409 `developer_feature_disabled`: an account admin turned that feature off.
+- 409 `developer_feature_disabled`: an account admin turned developer guardrails off, or the feature is not part of the account's base developer security.
 - Tools missing or authentication failed: follow [setup.md](references/setup.md).
 
 Tell the user once and continue ordinary coding. Do not look for workarounds through `search_prime_operations`, `call_prime_operation` or the REST API.

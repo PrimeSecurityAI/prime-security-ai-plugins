@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
@@ -39,12 +40,11 @@ DETAILS = 'Call get_developer_security_details with this context_id and the ids 
 REMINDER = ('Use the prime-developer-security skill before meaningful coding actions: call the Prime MCP tools '
             'get_developer_security_map once, get_developer_security_files for the files you will change, and '
             'get_developer_security_details for the items your change touches. '
-            'Use create_developer_security_plan and start_developer_pr_review only when requested. '
-            'If the Prime developer tools are unavailable, use the prime-code-guardrails skill instead.')
+            'Use create_developer_security_plan and start_developer_pr_review only when requested.')
 DISABLED = ('Prime developer security is not enabled for this account. Tell the user once to contact their account team or '
-            'Prime admin to enable it. Do not call Prime developer tools or the prime-code-guardrails skill in this session.')
-BASE = ('Use the prime-code-guardrails skill before changing code: load the organization\'s guardrails once for an '
-        'independent coding task and apply them. Do not call the Prime developer security tools in this session.')
+            'Prime admin to enable it. Do not call Prime developer tools in this session.')
+BASE_DETAILS = ('Call get_developer_security_details with this context_id and up to 5 guardrail_categories for a '
+                'category\'s full rules when you touch that area.')
 
 
 @dataclass
@@ -227,12 +227,17 @@ def save_state(hook, state):
 
 
 def open_context(prime, repo):
-    if not prime.call('/dev/capabilities')['developer_security_enabled']:
-        return DISABLED, None
-    if not prime.call('/dev/settings')['dev_guardrails_enabled']:
-        return BASE, None
+    try:
+        settings = prime.call('/dev/settings')
+    except HTTPError as error:
+        if error.code == 403:
+            return DISABLED, None
+        raise
+    if not settings['dev_guardrails_enabled']:
+        return None, None
     security_map = prime.call('/dev/security-context', repo)
     security_map['context_id'] = str(UUID(security_map['context_id']))
+    security_map['advanced'] = settings['advanced_enabled']
     return None, security_map
 
 
@@ -272,6 +277,11 @@ def map_text(repo, data):
     for category in data['guardrails']:
         body.append('Guardrails %s (%d of %d):' % (category['category'], len(category['titles']), category['total']))
         body += ['- ' + title for title in category['titles']]
+    if not data['advanced']:
+        tail = [BASE_DETAILS]
+        if not data['connected']:
+            tail.insert(0, 'Repository is not connected to Prime; guardrails still apply.')
+        return fit(head, body, tail, SESSION_CHARS)[0]
     tail = [DETAILS + ' Pass guardrail_categories for a category\'s full rules.']
     if data['connected']:
         tail.insert(0, 'Security cards for files you read or edit arrive automatically; for other files or directories call '
@@ -335,8 +345,9 @@ def files_text(context_id, data, seen, skipped):
 
 def new_state(repo, security_map):
     if security_map is None:
-        return {'context_id': None, 'repository': repo, 'connected': False, 'carded': [], 'components': []}
-    return {'context_id': security_map['context_id'], 'repository': repo, 'connected': security_map['connected'], 'carded': [], 'components': []}
+        return {'context_id': None, 'repository': repo, 'cards': False, 'carded': [], 'components': []}
+    cards = security_map['connected'] and security_map['advanced']
+    return {'context_id': security_map['context_id'], 'repository': repo, 'cards': cards, 'carded': [], 'components': []}
 
 
 def session(hook):
@@ -349,7 +360,7 @@ def session(hook):
     _, repo = repository(hook.cwd)
     notice, security_map = open_context(Prime(), repo)
     save_state(hook, new_state(repo, security_map))
-    return notice or map_text(repo, security_map)
+    return notice or (security_map and map_text(repo, security_map))
 
 
 def file(hook):
@@ -357,7 +368,7 @@ def file(hook):
     state = load_state(hook)
     if state and state['repository'] != repo:
         state = None
-    if state and not state['connected']:
+    if state and not state['cards']:
         return None
     pending = [path for path in relative_paths(root, hook.cwd, hook.paths) if not state or path not in state['carded']]
     paths, skipped = pending[:MAX_PATHS], pending[MAX_PATHS:]
@@ -366,7 +377,7 @@ def file(hook):
     prime = Prime()
     if not state:
         state = new_state(repo, open_context(prime, repo)[1])
-        if not state['connected']:
+        if not state['cards']:
             save_state(hook, state)
             return None
     context_id = state['context_id']

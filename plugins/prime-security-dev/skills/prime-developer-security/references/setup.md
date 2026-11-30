@@ -49,5 +49,5 @@ This only writes `~/.config/prime-security/approved-origins.json` in your accoun
 | No `get_developer_*` tools | Connect the server as above and restart the client. |
 | 401 | Log in again with the client's command above. |
 | Only the reminder, no map or cards | Configure the hook token, approve a custom origin, trust the hooks, and check the repository has an `origin` remote on GitHub, GitLab or Bitbucket. |
-| 403 developer security not enabled | Ask the Prime account admin to enable developer security. |
+| 403 developer security not enabled | Contact your account team or Prime admin to enable it; meanwhile use the prime-code-guardrails skill. |
 | 409 `developer_feature_disabled` | Ask the account admin to enable that feature. |

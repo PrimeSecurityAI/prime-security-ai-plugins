@@ -39,6 +39,10 @@ def card(path, size=1):
 
 
 class FakePrime(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.requests.append((self.path, self.headers['Authorization'], None))
+        self.reply({'developer_security_enabled': self.server.enabled})
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append((self.path, self.headers['Authorization'], body))
@@ -48,6 +52,9 @@ class FakePrime(BaseHTTPRequestHandler):
         else:
             response = {'cards': [card(path, size) for path in body['paths']], 'unavailable_sources': [],
                         'truncated_sources': []}
+        self.reply(response)
+
+    def reply(self, response):
         data = json.dumps(response).encode()
         self.send_response(200)
         self.send_header('Content-Length', str(len(data)))
@@ -82,6 +89,7 @@ class HookTests(unittest.TestCase):
         self.server.requests = []
         self.server.size = 1
         self.server.connected = True
+        self.server.enabled = True
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
@@ -162,23 +170,28 @@ class HookTests(unittest.TestCase):
         outside = {**read, 'tool_input': {'file_path': str(self.home / 'other.py')}}
         self.assertEqual(self.invoke(outside, 'file'), {})
         self.assertEqual([request[0] for request in self.server.requests],
-                         ['/dev/security-context'] + ['/dev/security-context/%s/files' % CONTEXT_ID] * 2)
+                         ['/dev/capabilities', '/dev/security-context'] + ['/dev/security-context/%s/files' % CONTEXT_ID] * 2)
 
-    def test_unconnected_repository_gets_no_file_cards(self):
+    def test_unconnected_repository_or_disabled_account_gets_no_file_cards(self):
         self.approve()
-        self.server.connected = False
         session = {'hook_event_name': 'SessionStart', 'session_id': 's', 'cwd': str(self.repo)}
         read = {**session, 'hook_event_name': 'PostToolUse', 'tool_input': {'file_path': str(self.repo / 'a.py')}}
-        for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
-            with self.subTest(session_id=session_id):
-                if pushed:
-                    text = self.invoke({**session, 'session_id': session_id}, 'session')['hookSpecificOutput']['additionalContext']
-                    self.assertEqual(text.count('not connected'), 1)
-                    self.assertIn('guardrails still apply', text)
-                    self.assertNotIn('get_developer_security_files', text)
-                self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})
-                self.assertEqual(self.invoke({**read, 'session_id': session_id}, 'file'), {})
-        self.assertEqual([request[0] for request in self.server.requests], ['/dev/security-context'] * 2)
+        cases = (
+            ('unconnected', True, ['not connected', 'guardrails still apply'], ['/dev/capabilities', '/dev/security-context']),
+            ('disabled', False, ['Contact your account team or your Prime admin', 'prime-code-guardrails'], ['/dev/capabilities']),
+        )
+        for name, enabled, notices, opened in cases:
+            self.server.connected, self.server.enabled, self.server.requests = False, enabled, []
+            for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
+                with self.subTest(case=name, session_id=session_id):
+                    if pushed:
+                        text = self.invoke({**session, 'session_id': name + session_id}, 'session')['hookSpecificOutput']['additionalContext']
+                        for notice in notices:
+                            self.assertIn(notice, text)
+                        self.assertNotIn('get_developer_security_files', text)
+                    self.assertEqual(self.invoke({**read, 'session_id': name + session_id}, 'file'), {})
+                    self.assertEqual(self.invoke({**read, 'session_id': name + session_id}, 'file'), {})
+            self.assertEqual([request[0] for request in self.server.requests], opened * 2)
 
     def test_unapproved_origin_or_missing_token_falls_back_without_requests(self):
         session = {'hook_event_name': 'SessionStart', 'session_id': 's', 'cwd': str(self.repo)}

@@ -40,7 +40,10 @@ REMINDER = ('Use the prime-developer-security skill before meaningful coding act
             'get_developer_security_map once, get_developer_security_files for the files you will change, and '
             'get_developer_security_details for the items your change touches. '
             'Use create_developer_security_plan and start_developer_pr_review only when requested. '
-            'If the tools are unavailable or disabled, tell the user and continue ordinary coding.')
+            'If the Prime developer tools are unavailable, use the prime-code-guardrails skill instead.')
+DISABLED = ('Prime developer security (security context, file cards, plan and PR reviews) is not enabled for this account. '
+            'Contact your account team or your Prime admin to enable it. Do not call Prime developer security tools in this '
+            'session. Use the prime-code-guardrails skill to load and apply the organization\'s guardrails before changing code.')
 
 
 @dataclass
@@ -153,11 +156,12 @@ class Prime:
         self.opener = build_opener(NoRedirect())
         self.deadline = time.monotonic() + NETWORK_SECONDS
 
-    def post(self, path, body):
+    def call(self, path, body=None):
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Prime budget exceeded')
-        request = Request(self.origin + path, data=json.dumps(body).encode(), method='POST', headers={
+        payload = None if body is None else json.dumps(body).encode()
+        request = Request(self.origin + path, data=payload, method='GET' if body is None else 'POST', headers={
             'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json', 'Accept': 'application/json',
             'User-Agent': 'prime-security-dev-hooks'})
         data = b''
@@ -222,7 +226,9 @@ def save_state(hook, state):
 
 
 def open_context(prime, repo):
-    security_map = prime.post('/dev/security-context', repo)
+    if not prime.call('/dev/capabilities')['developer_security_enabled']:
+        return None
+    security_map = prime.call('/dev/security-context', repo)
     security_map['context_id'] = str(UUID(security_map['context_id']))
     return security_map
 
@@ -325,6 +331,8 @@ def files_text(context_id, data, seen, skipped):
 
 
 def new_state(repo, security_map):
+    if security_map is None:
+        return {'context_id': None, 'repository': repo, 'connected': False, 'carded': [], 'components': []}
     return {'context_id': security_map['context_id'], 'repository': repo, 'connected': security_map['connected'], 'carded': [], 'components': []}
 
 
@@ -338,7 +346,7 @@ def session(hook):
     _, repo = repository(hook.cwd)
     security_map = open_context(Prime(), repo)
     save_state(hook, new_state(repo, security_map))
-    return map_text(repo, security_map)
+    return map_text(repo, security_map) if security_map else DISABLED
 
 
 def file(hook):
@@ -359,7 +367,7 @@ def file(hook):
             save_state(hook, state)
             return None
     context_id = state['context_id']
-    response = prime.post('/dev/security-context/%s/files' % context_id, {'paths': paths})
+    response = prime.call('/dev/security-context/%s/files' % context_id, {'paths': paths})
     text, carded, components = files_text(context_id, response, set(state['components']), skipped)
     latest = load_state(hook)
     if not latest or latest['repository'] != repo:

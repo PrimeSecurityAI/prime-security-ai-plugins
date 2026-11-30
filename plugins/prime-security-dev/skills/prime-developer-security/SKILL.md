@@ -45,7 +45,8 @@ Report Prime's results only. Do not review the diff yourself in their place.
 
 ## Errors
 
-- 403 developer security not enabled (or the developer tools are missing): tell the user once to contact their account team or Prime admin to enable it, use the prime-code-guardrails skill, and don't call developer tools again in this session.
+- 403 developer security not enabled: tell the user once to contact their account team or Prime admin to enable it, and don't call Prime developer tools again in this session.
+- Developer tools missing while the account has developer security: use the prime-code-guardrails skill.
 - 409 `developer_feature_disabled`: an account admin turned that feature off.
 - Tools missing or authentication failed: follow [setup.md](references/setup.md).
 

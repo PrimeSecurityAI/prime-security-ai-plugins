@@ -41,7 +41,10 @@ def card(path, size=1):
 class FakePrime(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.requests.append((self.path, self.headers['Authorization'], None))
-        self.reply({'developer_security_enabled': self.server.enabled})
+        if self.path == '/dev/settings':
+            self.reply({'dev_guardrails_enabled': self.server.advanced, 'security_plan_enabled': False})
+        else:
+            self.reply({'developer_security_enabled': self.server.enabled})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -90,6 +93,7 @@ class HookTests(unittest.TestCase):
         self.server.size = 1
         self.server.connected = True
         self.server.enabled = True
+        self.server.advanced = True
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
@@ -170,18 +174,21 @@ class HookTests(unittest.TestCase):
         outside = {**read, 'tool_input': {'file_path': str(self.home / 'other.py')}}
         self.assertEqual(self.invoke(outside, 'file'), {})
         self.assertEqual([request[0] for request in self.server.requests],
-                         ['/dev/capabilities', '/dev/security-context'] + ['/dev/security-context/%s/files' % CONTEXT_ID] * 2)
+                         ['/dev/capabilities', '/dev/settings', '/dev/security-context']
+                         + ['/dev/security-context/%s/files' % CONTEXT_ID] * 2)
 
-    def test_unconnected_repository_or_disabled_account_gets_no_file_cards(self):
+    def test_unconnected_repository_base_mode_or_disabled_account_gets_no_file_cards(self):
         self.approve()
         session = {'hook_event_name': 'SessionStart', 'session_id': 's', 'cwd': str(self.repo)}
         read = {**session, 'hook_event_name': 'PostToolUse', 'tool_input': {'file_path': str(self.repo / 'a.py')}}
         cases = (
-            ('unconnected', True, ['not connected', 'guardrails still apply'], ['/dev/capabilities', '/dev/security-context']),
-            ('disabled', False, ['Contact your account team or your Prime admin', 'prime-code-guardrails'], ['/dev/capabilities']),
+            ('unconnected', True, True, ['not connected', 'guardrails still apply'],
+             ['/dev/capabilities', '/dev/settings', '/dev/security-context']),
+            ('base', True, False, ['Use the prime-code-guardrails skill'], ['/dev/capabilities', '/dev/settings']),
+            ('disabled', False, True, ['contact their account team or Prime admin'], ['/dev/capabilities']),
         )
-        for name, enabled, notices, opened in cases:
-            self.server.connected, self.server.enabled, self.server.requests = False, enabled, []
+        for name, enabled, advanced, notices, opened in cases:
+            self.server.connected, self.server.enabled, self.server.advanced, self.server.requests = False, enabled, advanced, []
             for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
                 with self.subTest(case=name, session_id=session_id):
                     if pushed:

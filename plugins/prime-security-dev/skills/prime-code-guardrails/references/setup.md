@@ -88,6 +88,7 @@ Redirects are refused, including same-origin redirects. Configure the final API 
 | `origin_not_approved`, `invalid_origin` | Correct the origin and explicitly approve a custom deployment. |
 | `invalid_approval_file` | Check the owner-only configuration directory, approval-file permissions, and JSON list of exact origins. |
 | `file_write_failed` | Choose a new output filename in an existing private directory. Existing files are never overwritten. |
+| `developer_security_disabled` | Tell the user once to contact their account team or Prime admin to enable developer security; do not retry in this session. |
 | `rate_limited`, `network_error`, `timeout` | Check service/connectivity and retry later; do not use stale policy data. |
 | Pagination or schema errors | Check the current unauthenticated API docs and report the contract mismatch. |
 

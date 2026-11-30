@@ -274,6 +274,9 @@ def repository_context(client, remote):
 
 
 def load_context(client, remote):
+    if client.get('/dev/capabilities').get('developer_security_enabled') is not True:
+        raise PrimeError('developer_security_disabled', 'Prime developer security is not enabled for this account. '
+                         'Contact your account team or your Prime admin to enable it.')
     policies = paginate(client.get, '/guardrails')
     for policy in policies:
         if any(not isinstance(policy.get(key), str) or not policy[key].strip()

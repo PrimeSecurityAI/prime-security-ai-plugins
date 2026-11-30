@@ -41,9 +41,10 @@ REMINDER = ('Use the prime-developer-security skill before meaningful coding act
             'get_developer_security_details for the items your change touches. '
             'Use create_developer_security_plan and start_developer_pr_review only when requested. '
             'If the Prime developer tools are unavailable, use the prime-code-guardrails skill instead.')
-DISABLED = ('Prime developer security (security context, file cards, plan and PR reviews) is not enabled for this account. '
-            'Contact your account team or your Prime admin to enable it. Do not call Prime developer security tools in this '
-            'session. Use the prime-code-guardrails skill to load and apply the organization\'s guardrails before changing code.')
+DISABLED = ('Prime developer security is not enabled for this account. Tell the user once to contact their account team or '
+            'Prime admin to enable it. Do not call Prime developer tools or the prime-code-guardrails skill in this session.')
+BASE = ('Use the prime-code-guardrails skill before changing code: load the organization\'s guardrails once for an '
+        'independent coding task and apply them. Do not call the Prime developer security tools in this session.')
 
 
 @dataclass
@@ -227,10 +228,12 @@ def save_state(hook, state):
 
 def open_context(prime, repo):
     if not prime.call('/dev/capabilities')['developer_security_enabled']:
-        return None
+        return DISABLED, None
+    if not prime.call('/dev/settings')['dev_guardrails_enabled']:
+        return BASE, None
     security_map = prime.call('/dev/security-context', repo)
     security_map['context_id'] = str(UUID(security_map['context_id']))
-    return security_map
+    return None, security_map
 
 
 def clip(value):
@@ -344,9 +347,9 @@ def session(hook):
         except OSError:
             pass
     _, repo = repository(hook.cwd)
-    security_map = open_context(Prime(), repo)
+    notice, security_map = open_context(Prime(), repo)
     save_state(hook, new_state(repo, security_map))
-    return map_text(repo, security_map) if security_map else DISABLED
+    return notice or map_text(repo, security_map)
 
 
 def file(hook):
@@ -362,7 +365,7 @@ def file(hook):
         return None
     prime = Prime()
     if not state:
-        state = new_state(repo, open_context(prime, repo))
+        state = new_state(repo, open_context(prime, repo)[1])
         if not state['connected']:
             save_state(hook, state)
             return None

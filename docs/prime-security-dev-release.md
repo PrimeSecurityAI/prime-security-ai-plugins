@@ -2,6 +2,10 @@
 
 Proposed unpublished version: **1.5.0-alpha.7**. Record the immutable commit, client/model versions, OS and API origin with results. Operator behavior and version stay unchanged.
 
+## What changed in alpha.7
+
+The hooks read `GET /dev/settings` once per session and pick the mode: a 403 `E2107-DeveloperSecurityNotEnabled` gives a one-time "contact your account team or Prime admin" notice; `dev_guardrails_enabled` false keeps the hooks silent; `advanced_enabled` false gives the base map (guardrail titles, details `guardrail_categories` only, no file cards); otherwise the full map and file cards. The `prime-code-guardrails` skill, which called `/guardrails` directly, is removed; guardrails come only through the `/dev` routes. Installs from 1.4.0 or earlier alphas should remove it. The session reminder is now only a pointer to the skill.
+
 ## What changed in alpha.5
 
 Hooks push context instead of asking for a whole-repository dump: `prime_hooks.py session` injects a small security map at session start, resume and compaction, and `prime_hooks.py file` injects one security card per file read or edited, once per session. They use the hook token (`PRIME_PAT_TOKEN`, then the token file), send it only to the default or an approved origin, and fall back to the static reminder. The skill uses the new MCP tools `get_developer_security_map`, `get_developer_security_files` and `get_developer_security_details`; `get_developer_guardrails` and `get_developer_security_context` are gone.
@@ -25,7 +29,7 @@ Deploy front-service with the developer MCP tools and the `developer-security` f
 4. Ask for a plan review: `create_developer_security_plan`, polling `get_developer_security_plan` until `COMPLETED`, findings presented, plan revised; the review appears in the Prime UI.
 5. Ask for a PR review: `start_developer_pr_review` starts Prime's PR review flow, `get_developer_pr_review` is polled to `COMPLETED`, and the agent reports Prime's issues without reviewing the diff itself.
 6. Confirm a mitigation report is sent only after explicit developer confirmation.
-7. Turn the `developer-security` flag off (403) and one feature off in account settings (409 `developer_feature_disabled`): the agent tells the user once and continues ordinary coding without other API workarounds.
+7. Turn the `developer-security` flag off (403): the hooks show the contact notice once and MCP-only clients see no developer tools. Turn developer guardrails off in account settings: the hooks stay silent and tools return 409. With `advanced_enabled` false: the map lists only guardrail titles, no file cards arrive, and the agent uses only details `guardrail_categories`. In every case the agent continues ordinary coding without other API workarounds.
 8. Validate update/uninstall/restart without duplicate skills or MCP servers, including when the operator plugin is also installed.
 
 ## Publication

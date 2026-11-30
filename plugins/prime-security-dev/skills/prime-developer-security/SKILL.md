@@ -15,6 +15,8 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 
 ## 1. Security context: while coding
 
+Accounts with base developer security get guardrails only: use the map's guardrail titles and details `guardrail_categories`, nothing else. The hooks' map says so; without hooks, a 409 `developer_feature_disabled` from files or other details means base, so stop calling them this session. Advanced accounts use everything below.
+
 With the plugin hooks, a small security map arrives at session start and a security card arrives for each file you read or edit, both carrying a `context_id`. Without hooks, call `get_developer_security_map` with the repository identity once and keep its `context_id`.
 
 - For files you will change that have no card yet, and for directories, call `get_developer_security_files` with `context_id` and 1–10 `paths` after reading them. Each card kind is a page (`results`, `total`, `has_next`); when `has_next` is true, call again with only that path and the next `offset`. A component's full design attack vectors come from details `component_ids`. Page details design attack vectors or guardrail rules (one of them per request) with `limit` and `offset`.
@@ -22,8 +24,6 @@ With the plugin hooks, a small security map arrives at session start and a secur
 - Issues are open code issues (threats, guardrail violations, SCA, secrets): fix those your change touches, using the suggested fix. Safeguards and component security controls are protections to keep and reuse. Design attack vectors are threats your change must not reopen.
 - Apply the relevant guardrails and name the titles that shaped your change. `connected: false` means the repository is not connected to Prime, so there are no stored code findings for its files: say so. Guardrails still apply.
 - Report `unavailable_sources` and `truncated_sources`. This is stored analysis, not a scan of uncommitted code.
-
-Accounts with base developer security get guardrails only: the map lists guardrail titles, and details take only `guardrail_categories`. Files, other details, outcomes, plan reviews and PR reviews return 409 `developer_feature_disabled` for them.
 
 Only when the developer explicitly confirms they fixed specific issues, call `report_developer_security_context_outcome` with the `context_id` and the `issues[].id` values from cards or details. It records a metric and does not close findings.
 
@@ -48,7 +48,8 @@ Report Prime's results only. Do not review the diff yourself in their place.
 ## Errors
 
 - 403 developer security not enabled: tell the user once to contact their account team or Prime admin to enable it, and don't call Prime developer tools again in this session.
-- 409 `developer_feature_disabled`: an account admin turned developer guardrails off, or the feature is not part of the account's base developer security.
+- 409 `developer_feature_disabled`: an account admin turned developer guardrails off, or the account has base developer security (guardrails only), so files, outcomes, plan reviews and PR reviews are not available. Don't retry it this session.
+- Prime MCP connected but no `get_developer_*` tools: developer security is not enabled for the account; tell the user once to contact their account team or Prime admin.
 - Tools missing or authentication failed: follow [setup.md](references/setup.md).
 
 Tell the user once and continue ordinary coding. Do not look for workarounds through `search_prime_operations`, `call_prime_operation` or the REST API.

@@ -1,6 +1,6 @@
 # Developer tools contract
 
-All tools are on the Prime MCP server and act as the signed-in user. The plugin hooks call the same security context routes (`POST /dev/security-context`, `/dev/security-context/{context_id}/files`) with a PAT.
+All tools are on the Prime MCP server and act as the signed-in user. The plugin hooks call `GET /dev/settings` once per session (`dev_guardrails_enabled` false → no context; `advanced_enabled` false → base: map guardrail titles only, no file cards), then the same security context routes (`POST /dev/security-context`, `/dev/security-context/{context_id}/files`) with a PAT.
 
 | Feature | Tool | Arguments | Returns |
 |---|---|---|---|
@@ -42,5 +42,5 @@ Every security context response carries `unavailable_sources`, and `truncated_so
 | Error | Meaning |
 |---|---|
 | 401 | MCP login expired or missing; log in again ([setup](setup.md)). |
-| 403 developer security not enabled | Developer features are off for the account. |
-| 409 `developer_feature_disabled` | An account admin turned this feature off. |
+| 403 `E2107-DeveloperSecurityNotEnabled` | Developer security is off for the account. |
+| 409 `developer_feature_disabled` | An account admin turned developer guardrails off, or the account is base (guardrails only): files, details other than `guardrail_categories`, outcomes, plan reviews and PR reviews are refused. |

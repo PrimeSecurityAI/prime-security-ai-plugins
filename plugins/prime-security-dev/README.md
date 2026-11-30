@@ -143,7 +143,7 @@ npx skills update prime-developer-security --global --yes
 npx skills remove prime-developer-security --global
 ```
 
-Earlier alphas installed the skill as `prime-code-guardrails`; remove it with `npx skills remove prime-code-guardrails --global`.
+Version 1.4.0 and earlier alphas installed the skill as `prime-code-guardrails`; remove it with `npx skills remove prime-code-guardrails --global`.
 
 For plugins:
 

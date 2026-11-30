@@ -192,8 +192,8 @@ Prime exposes a remote MCP server over Streamable HTTP at `https://api.primesec.
 
 | Tools | Purpose |
 |---|---|
-| `get_design_docs`, `get_design_doc_by_id` | Security design reviews |
-| `get_repositories`, `get_repository_by_id`, `get_repository_code_issues` | Code repositories and their findings |
+| `search_design_docs`, `get_security_review_brief`, `get_security_review_findings`, `create_security_review`, `get_design_doc_by_id` | Security design reviews |
+| `search_repositories`, `get_repository_by_id`, `search_repository_code_issues` | Code repositories and their findings |
 | `get_posture_metrics` | Security posture metrics |
 | `get_all_products` | Products |
 | `get_developer_security_map`, `get_developer_security_files`, `get_developer_security_details`, `create_developer_security_plan`, `start_developer_pr_review` and their follow-ups | Developer security, used by the `prime-developer-security` skill |

@@ -1,8 +1,8 @@
 # Prime Security Dev release checklist
 
-Proposed unpublished version: **1.5.0-alpha.7**. Record the immutable commit, client/model versions, OS and API origin with results. Operator behavior and version stay unchanged.
+Proposed unpublished version: **1.5.0-alpha.8**. Record the immutable commit, client/model versions, OS and API origin with results. Operator behavior and version stay unchanged.
 
-## What changed in alpha.7
+## What changed in alpha.7 and alpha.8
 
 The hooks make one `POST /dev/security-context` call per session and pick the mode from it: a 403 `E2107-DeveloperSecurityNotEnabled` gives a one-time "contact your account team or Prime admin" notice (MCP-only clients get the same message in the server instructions); a 409 (developer guardrails off) keeps the hooks silent; the map's `advanced` false gives the base map (guardrail titles, details `guardrail_categories` only, no file cards); otherwise the full map and file cards. The `prime-code-guardrails` skill, which called `/guardrails` directly, is removed; guardrails come only through the `/dev` routes. Installs from 1.4.0 or earlier alphas should remove it. The session reminder is now only a pointer to the skill.
 

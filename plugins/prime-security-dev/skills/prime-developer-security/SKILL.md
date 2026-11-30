@@ -15,7 +15,7 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 
 ## 1. Security context: while coding
 
-Accounts with base developer security get guardrails only: use the map's guardrail titles and details `guardrail_categories`, nothing else. The hooks' map says so; without hooks, a 409 `developer_feature_disabled` from files or other details means base, so stop calling them this session. Advanced accounts use everything below.
+When the map's `advanced` is false, the account has base developer security: use only the map's guardrail titles and details `guardrail_categories`, nothing else. Advanced accounts use everything below.
 
 With the plugin hooks, a small security map arrives at session start and a security card arrives for each file you read or edit, both carrying a `context_id`. Without hooks, call `get_developer_security_map` with the repository identity once and keep its `context_id`.
 
@@ -49,7 +49,6 @@ Report Prime's results only. Do not review the diff yourself in their place.
 
 - 403 developer security not enabled: tell the user once to contact their account team or Prime admin to enable it, and don't call Prime developer tools again in this session.
 - 409 `developer_feature_disabled`: an account admin turned developer guardrails off, or the account has base developer security (guardrails only), so files, outcomes, plan reviews and PR reviews are not available. Don't retry it this session.
-- Prime MCP connected but no `get_developer_*` tools: developer security is not enabled for the account; tell the user once to contact their account team or Prime admin.
 - Tools missing or authentication failed: follow [setup.md](references/setup.md).
 
 Tell the user once and continue ordinary coding. Do not look for workarounds through `search_prime_operations`, `call_prime_operation` or the REST API.

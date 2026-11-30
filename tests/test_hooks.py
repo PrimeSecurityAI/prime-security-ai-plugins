@@ -13,14 +13,14 @@ ROOT = Path(__file__).resolve().parents[1] / 'plugins/prime-security-dev'
 SCRIPT = ROOT / 'skills/prime-developer-security/scripts/prime_hooks.py'
 CONTEXT_ID = '2b0d7a4e-3f43-4c2b-9d55-0c6f8f3f9f11'
 TOKEN = 'dummy-hook-token'
-SETTINGS, MAP, FILES = '/dev/settings', '/dev/security-context', '/dev/security-context/%s/files' % CONTEXT_ID
+MAP, FILES = '/dev/security-context', '/dev/security-context/%s/files' % CONTEXT_ID
 # The approval file lives in the account's real home directory, so tests fake the passwd entry
 RUN = ("import pwd, runpy, sys, types; home = sys.argv.pop(1); "
        "pwd.getpwuid = lambda uid: types.SimpleNamespace(pw_dir=home); runpy.run_path(%r, run_name='__main__')" % str(SCRIPT))
 
 
 def security_map(size=1, connected=True, advanced=True):
-    return {'context_id': CONTEXT_ID, 'connected': connected,
+    return {'context_id': CONTEXT_ID, 'connected': connected, 'advanced': advanced,
             'issue_counts': {'HIGH': 2} if advanced else {}, 'hotspots': [{'path': 'src/api', 'findings_count': 4}] if advanced else [],
             'guardrails': [{'category': 'Authentication', 'total': size, 'titles': ['Require MFA for admin routes ' * size] * size}],
             'unavailable_sources': [], 'truncated_sources': []}
@@ -40,10 +40,6 @@ def card(path, size=1):
 
 
 class FakePrime(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.server.requests.append((self.path, self.headers['Authorization'], None))
-        self.reply({'dev_guardrails_enabled': self.server.guardrails, 'advanced_enabled': self.server.advanced})
-
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append((self.path, self.headers['Authorization'], body))
@@ -90,7 +86,6 @@ class HookTests(unittest.TestCase):
         self.server.size = 1
         self.server.connected = True
         self.server.responses = {}
-        self.server.guardrails = True
         self.server.advanced = True
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -177,7 +172,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(self.invoke(self.read(), 'file'), {})
         self.assertIn('Part of (shown earlier): Checkout API', self.context(self.read('b.py'), 'file'))
         self.assertEqual(self.invoke(self.read('../other.py'), 'file'), {})
-        self.assertEqual(self.opened(), [SETTINGS, MAP, FILES, FILES])
+        self.assertEqual(self.opened(), [MAP, FILES, FILES])
 
     def test_files_without_cards_or_refused_are_not_requested_again(self):
         self.approve()
@@ -195,15 +190,13 @@ class HookTests(unittest.TestCase):
     def test_unconnected_repository_base_mode_or_disabled_account_gets_no_file_cards(self):
         self.approve()
         cases = (
-            ('unconnected', {'connected': False}, {}, ['not connected', 'guardrails still apply'], [SETTINGS, MAP]),
-            ('base', {'advanced': False}, {}, ['Require MFA', 'guardrail_categories', 'return 409'], [SETTINGS, MAP]),
-            ('guardrails-off', {'guardrails': False}, {}, [], [SETTINGS]),
-            ('guardrails-off-after-settings', {}, {MAP: (409, {'type': 'developer_feature_disabled'})}, [], [SETTINGS, MAP]),
-            ('disabled', {}, {SETTINGS: (403, {'type': 'E2107-DeveloperSecurityNotEnabled'})},
-             ['contact their account team or Prime admin'], [SETTINGS]),
+            ('unconnected', {'connected': False}, {}, ['not connected', 'guardrails still apply']),
+            ('base', {'advanced': False}, {}, ['Require MFA', 'guardrail_categories', 'return 409']),
+            ('guardrails-off', {}, {MAP: (409, {'type': 'developer_feature_disabled'})}, []),
+            ('disabled', {}, {MAP: (403, {'type': 'E2107-DeveloperSecurityNotEnabled'})}, ['contact their account team or Prime admin']),
         )
-        for name, server, responses, notices, opened in cases:
-            self.server.connected, self.server.guardrails, self.server.advanced = True, True, True
+        for name, server, responses, notices in cases:
+            self.server.connected, self.server.advanced = True, True
             vars(self.server).update(server, responses=responses, requests=[])
             for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
                 with self.subTest(case=name, session_id=session_id):
@@ -217,11 +210,11 @@ class HookTests(unittest.TestCase):
                         self.assertNotIn('get_developer_security_files', text)
                     for _ in range(2):
                         self.assertEqual(self.invoke(self.read(session_id=name + session_id), 'file'), {})
-            self.assertEqual(self.opened(), opened * 2)
+            self.assertEqual(self.opened(), [MAP] * 2)
 
     def test_other_errors_fall_back_to_the_reminder(self):
         self.approve()
-        self.server.responses = {SETTINGS: (403, {'type': 'E0008-AccessControlError'})}
+        self.server.responses = {MAP: (403, {'type': 'E0008-AccessControlError'})}
         self.assertEqual(self.context(self.session, 'session'), 'Use the prime-developer-security skill before meaningful coding actions.')
 
     def test_unapproved_origin_or_missing_token_falls_back_without_requests(self):

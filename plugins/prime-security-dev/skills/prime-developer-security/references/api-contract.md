@@ -1,6 +1,6 @@
 # Developer tools contract
 
-All tools are on the Prime MCP server and act as the signed-in user. The plugin hooks call `GET /dev/settings` once per session (`dev_guardrails_enabled` false → no context; `advanced_enabled` false → base: map guardrail titles only, no file cards), then the same security context routes (`POST /dev/security-context`, `/dev/security-context/{context_id}/files`) with a PAT.
+All tools are on the Prime MCP server and act as the signed-in user. The plugin hooks call the same security context routes (`POST /dev/security-context`, `/dev/security-context/{context_id}/files`) with a PAT.
 
 | Feature | Tool | Arguments | Returns |
 |---|---|---|---|
@@ -25,7 +25,7 @@ All tools are on the Prime MCP server and act as the signed-in user. The plugin 
 
 Every security context response carries `unavailable_sources`, and `truncated_sources` (more items exist than returned). All data is stored analysis; uncommitted code and current fixes are not verified.
 
-- Security map: `context_id`, `connected` (false when the repository is not connected to Prime: no stored code findings; guardrails still apply), `issue_counts {severity: count}` of open code issues, `hotspots[] {path, findings_count}`, `guardrails[] {category, total, titles[]}`.
+- Security map: `context_id`, `connected` (false when the repository is not connected to Prime: no stored code findings; guardrails still apply), `advanced` (false: base developer security, guardrails only; empty `issue_counts` and `hotspots`, no file cards), `issue_counts {severity: count}` of open code issues, `hotspots[] {path, findings_count}`, `guardrails[] {category, total, titles[]}`.
 - File cards: `cards[]` with `path`, and for each kind a page `{results[], size, limit, offset, total, has_next}` whose `results` are:
   - `issues[]`: `{id, title, type, severity, locations[], suggested_fix}`
   - `safeguards[]`: `{id, title, assessment, locations[]}`

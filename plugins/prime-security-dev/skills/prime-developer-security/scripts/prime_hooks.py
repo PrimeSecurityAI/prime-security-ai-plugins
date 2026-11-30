@@ -230,9 +230,6 @@ def save_state(hook, state):
 
 def open_context(prime, repo):
     try:
-        settings = prime.call('/dev/settings')
-        if not settings['dev_guardrails_enabled']:
-            return None, None
         security_map = prime.call('/dev/security-context', repo)
     except HTTPError as error:
         if error.code == 409:
@@ -241,7 +238,6 @@ def open_context(prime, repo):
             return DISABLED, None
         raise
     security_map['context_id'] = str(UUID(security_map['context_id']))
-    security_map['advanced'] = settings['advanced_enabled']
     return None, security_map
 
 

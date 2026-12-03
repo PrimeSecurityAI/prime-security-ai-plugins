@@ -7,10 +7,10 @@ All tools are on the Prime MCP server and act as the signed-in user. The plugin 
 | Security context | `get_developer_security_map` | `organization`, `repository`, `platform` | Security map |
 | | `get_developer_security_files` | `context_id`, `paths` (1–10), query `limit` (≤5 per kind) and `offset` (non-zero needs exactly one path) | File cards |
 | | `get_developer_security_details` | `context_id`, `issue_ids`, `safeguard_ids`, `component_ids` (≤10 each), `guardrail_categories` (≤5), `limit`, `offset` (page design attack vectors or guardrail rules, one per request) | Full text |
-| | `report_developer_security_context_outcome` | `context_id`, `issue_ids` | Recorded outcome |
-| Security plan | `create_developer_security_plan` | `code_references`, `title`, `markdown` | Plan with `id`, `security_review_id` |
+| | `report_developer_security_context_outcome` | `context_id`, `feedback[] {kind, id, helpful, reason?}` (≤50, delivered items only), `issue_ids` (≤20, confirmed fixed); at least one of them | Recorded outcome |
+| Security plan | `create_developer_security_plan` | `code_references`, `title`, `markdown`, `context_id` | Plan with `id`, `security_review_id` |
 | | `get_developer_security_plan` | `plan_id` | Plan with `security_review` |
-| PR security review | `start_developer_pr_review` | `pr_ref` | `job`, `review` |
+| PR security review | `start_developer_pr_review` | `pr_ref`, `context_id` | `job`, `review` |
 | | `get_developer_pr_review` | `review_id` | PR review |
 
 ## Inputs
@@ -43,4 +43,4 @@ Every security context response carries `unavailable_sources`, and `truncated_so
 |---|---|
 | 401 | MCP login expired or missing; log in again ([setup](setup.md)). |
 | 403 `E2107-DeveloperSecurityNotEnabled` | Developer security is off for the account. |
-| 409 `developer_feature_disabled` | An account admin turned developer guardrails off, or the account is base (guardrails only): files, details other than `guardrail_categories`, outcomes, plan reviews and PR reviews are refused. |
+| 409 `developer_feature_disabled` | An account admin turned developer guardrails off, or the account is base (guardrails only): files, details other than `guardrail_categories`, outcomes with `issue_ids`, plan reviews and PR reviews are refused. |

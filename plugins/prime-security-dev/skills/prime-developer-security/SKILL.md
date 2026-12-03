@@ -15,9 +15,9 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 
 ## 1. Security context: while coding
 
-When the map's `advanced` is false, the account has base developer security: use only the map's guardrail titles and details `guardrail_categories`, nothing else. Advanced accounts use everything below.
+When the map's `advanced` is false, the account has base developer security: use only the map's guardrail titles, details `guardrail_categories` and outcome feedback on guardrail categories, nothing else. Advanced accounts use everything below.
 
-With the plugin hooks, a small security map arrives at session start and a security card arrives for each file you read or edit, both carrying a `context_id`. Without hooks, call `get_developer_security_map` with the repository identity once and keep its `context_id`.
+With the plugin hooks, a small security map arrives at session start and a security card arrives for each file you read or edit, both carrying a `context_id`. Without hooks, call `get_developer_security_map` with the repository identity once and keep its `context_id`. Pass that `context_id` to every Prime developer tool that takes one, including `create_developer_security_plan` and `start_developer_pr_review`, so the calls show as one session.
 
 - For files you will change that have no card yet, and for directories, call `get_developer_security_files` with `context_id` and 1–10 `paths` after reading them. Each card kind is a page (`results`, `total`, `has_next`); when `has_next` is true, call again with only that path and the next `offset`. A component's full design attack vectors come from details `component_ids`. Page details design attack vectors or guardrail rules (one of them per request) with `limit` and `offset`.
 - Fetch full text with `get_developer_security_details` only for items your change touches: card ids as `issue_ids`, `safeguard_ids`, `component_ids` (also returns their design attack vectors; use a vector's `component_id`), and up to 5 map `guardrail_categories` for a category's full rules when you touch that area.
@@ -25,13 +25,13 @@ With the plugin hooks, a small security map arrives at session start and a secur
 - Apply the relevant guardrails and name the titles that shaped your change. `connected: false` means the repository is not connected to Prime, so there are no stored code findings for its files: say so. Guardrails still apply.
 - Report `unavailable_sources` and `truncated_sources`. This is stored analysis, not a scan of uncommitted code.
 
-Only when the developer explicitly confirms they fixed specific issues, call `report_developer_security_context_outcome` with the `context_id` and the `issues[].id` values from cards or details. It records a metric and does not close findings.
+When the task is done, call `report_developer_security_context_outcome` once with the `context_id` and `feedback` on each delivered item you used: `kind`, `id`, `helpful` and a short `reason`. Kinds and ids: `attack_vector` with the issue `id`, `safeguard` with its `id`, `component` with its `external_id`, `design_attack_vector` with its `id`, `guardrail` with the map category. Add `issue_ids` only for issues the developer explicitly confirmed fixed. It records metrics and does not close findings.
 
 ## 2. Security plan review: on request
 
 When asked to security-review a plan:
 
-1. Call `create_developer_security_plan` with `code_references`, a `title` and the plan as `markdown`. Keep the returned `id`.
+1. Call `create_developer_security_plan` with `code_references`, a `title`, the plan as `markdown` and the session's `context_id`. Keep the returned `id`.
 2. Poll `get_developer_security_plan` with `plan_id` about every 30 seconds, reporting `security_review.processing_status.processing_progress_percent`, until `job_status` is `COMPLETED` or `FAILED`. After 15 minutes, give the user the plan id and stop polling.
 3. Present `risk_score`, `summary`, `top_recommendations`, `policy_recommendations`, `attack_scenarios` and `stride_threats`, then revise the plan to address them.
 
@@ -39,7 +39,7 @@ When asked to security-review a plan:
 
 When asked for a security review of a pull request:
 
-1. Call `start_developer_pr_review` with `pr_ref` `{organization, repository, platform, pull_request}`. This starts Prime's PR review flow; Prime decides whether to reuse a running review.
+1. Call `start_developer_pr_review` with `pr_ref` `{organization, repository, platform, pull_request}` and the session's `context_id`. This starts Prime's PR review flow; Prime decides whether to reuse a running review.
 2. Poll `get_developer_pr_review` with `review.id` about every 30 seconds while `review_state` is `PENDING`, `PROCESSING` or `WAITING_FOR_CATALOG`. After 15 minutes, give the user the review id and stop polling.
 3. On `COMPLETED`, report `guardrail_issues`, `threat_issues`, `sca_issues` and `secret_issues`. On `FAILED` or `CANCELED`, say so.
 
@@ -48,7 +48,7 @@ Report Prime's results only. Do not review the diff yourself in their place.
 ## Errors
 
 - 403 developer security not enabled: tell the user once to contact their account team or Prime admin to enable it, and don't call Prime developer tools again in this session.
-- 409 `developer_feature_disabled`: an account admin turned developer guardrails off, or the account has base developer security (guardrails only), so files, outcomes, plan reviews and PR reviews are not available. Don't retry it this session.
+- 409 `developer_feature_disabled`: an account admin turned developer guardrails off, or the account has base developer security (guardrails only), so files, outcomes with `issue_ids`, plan reviews and PR reviews are not available. Don't retry it this session.
 - Tools missing or authentication failed: follow [setup.md](references/setup.md).
 
 Tell the user once and continue ordinary coding. Do not look for workarounds through `search_prime_operations`, `call_prime_operation` or the REST API.

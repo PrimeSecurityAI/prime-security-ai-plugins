@@ -42,7 +42,8 @@ CARDS = ('Security cards for files you read or edit arrive automatically; for ot
          'get_developer_security_files with this context_id.')
 NOT_CONNECTED = 'Repository is not connected to Prime: no stored code findings; guardrails still apply.'
 BASE = ('Base developer security: guardrails only. Call get_developer_security_details with this context_id and only '
-        'guardrail_categories; the other Prime developer tools return 409 for this account.')
+        'guardrail_categories, and report guardrail feedback with report_developer_security_context_outcome; the '
+        'other Prime developer tools return 409 for this account.')
 REMINDER = ('Use the prime-developer-security skill before meaningful coding actions.')
 DISABLED = ('Prime developer security is not enabled for this account. Tell the user once to contact their account team or '
             'Prime admin to enable it. Do not call Prime developer tools in this session.')

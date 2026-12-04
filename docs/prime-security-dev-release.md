@@ -1,6 +1,10 @@
 # Prime Security Dev release checklist
 
-Proposed unpublished version: **1.5.0-alpha.12**. Record the immutable commit, client/model versions, OS and API origin with results. Operator behavior and version stay unchanged.
+Proposed unpublished version: **1.5.0-alpha.13**. Record the immutable commit, client/model versions, OS and API origin with results. Operator behavior and version stay unchanged.
+
+## What changed in alpha.13
+
+One agent session is one Prime session across repositories. `POST /dev/security-context` replaces the map and files routes: the hooks resolve each file's repository from its own git root and `origin` remote, send the paths grouped by repository (up to 5 repositories and 20 paths per call) with the session's `context_id`, `client_key` (SHA-256 of the agent session id, so a lost state file or resume finds the same session) and `deadline_ms`, and render the result per file. Session start sends the working directory only inside a git repository and no longer resets the session on resume or compaction. Base accounts get the same flow with guardrails only. The skill uses `get_developer_security_context` instead of `get_developer_security_map` and `get_developer_security_files`, and plan reviews may span repositories.
 
 ## What changed in alpha.7 and alpha.8
 
@@ -24,12 +28,12 @@ The skill is renamed `prime-developer-security` and calls the Prime MCP server's
 Deploy front-service with the developer MCP tools and the `developer-security` flag on for the test account first. For each client:
 
 1. Install the plugin (or skill plus manual MCP for OpenCode/Pi), log in to the MCP server, and confirm the `get_developer_*` tools are listed. Configure the hook token and, for a dev origin, approve it with `prime_hooks.py --approve-origin`; trust the hooks in Codex with `/hooks`. For dev, launch Claude Code with `PRIME_API_URL` set to the dev front-service origin; other clients need a manual MCP entry for that origin.
-2. Confirm the security map reaches the model at startup, resume and compaction (the reminder without a token), and that a card arrives once for each file the agent reads or edits, within the client's hook context limit.
-3. In a connected repository, ask for a change: the agent uses the pushed map and cards, calls `get_developer_security_files` for uncarded files and `get_developer_security_details` only for touched items, applies guardrails and names them. In an unconnected repository it says there are no stored code findings and still applies the guardrails.
+2. Confirm the security context reaches the model at startup, resume and compaction (the reminder without a token), and that context arrives once for each file the agent reads or edits, also in a second repository, under the same `context_id`, within the client's hook context limit.
+3. In a connected repository, ask for a change: the agent uses the pushed context, calls `get_developer_security_context` for files without context and `get_developer_security_details` only for touched items, applies guardrails and names them. In an unconnected repository it says there are no stored code findings and still applies the guardrails.
 4. Ask for a plan review: `create_developer_security_plan`, polling `get_developer_security_plan` until `COMPLETED`, findings presented, plan revised; the review appears in the Prime UI.
 5. Ask for a PR review: `start_developer_pr_review` starts Prime's PR review flow, `get_developer_pr_review` is polled to `COMPLETED`, and the agent reports Prime's issues without reviewing the diff itself.
 6. Confirm a mitigation report is sent only after explicit developer confirmation.
-7. Turn the `developer-security` flag off (403): the hooks show the contact notice once, and MCP-only clients get it from the server instructions with no developer tools listed. Turn developer guardrails off in account settings: the hooks stay silent and tools return 409. With `advanced_enabled` false (map `advanced: false`): the map lists only guardrail titles, no file cards arrive, and the agent uses only details `guardrail_categories`. In every case the agent continues ordinary coding without other API workarounds.
+7. Turn the `developer-security` flag off (403): the hooks show the contact notice once, and MCP-only clients get it from the server instructions with no developer tools listed. Turn developer guardrails off in account settings: the hooks stay silent and tools return 409. With `advanced_enabled` false (`advanced: false`): only guardrail rules arrive, no file cards, and the agent uses only details `guardrail_categories`. In every case the agent continues ordinary coding without other API workarounds.
 8. Validate update/uninstall/restart without duplicate skills or MCP servers, including when the operator plugin is also installed.
 
 ## Publication

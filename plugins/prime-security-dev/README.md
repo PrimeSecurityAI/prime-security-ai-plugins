@@ -4,13 +4,12 @@ Bring Prime Security into coding agents in **Claude Code, Codex, GitHub Copilot,
 
 | Feature | When | MCP tools |
 |---|---|---|
-| Security map | Session start (hook) or once | `get_developer_security_map` |
-| File security cards | Each file read or edited (hook), or before changing it | `get_developer_security_files` |
+| Security context | Session start and each file read or edited, in any repository (hook), or before changing it | `get_developer_security_context` |
 | Details and guardrail rules | For items the change touches | `get_developer_security_details`, `report_developer_security_context_outcome` |
 | Security plan review | On request | `create_developer_security_plan`, `get_developer_security_plan` |
 | PR security review | On request | `start_developer_pr_review`, `get_developer_pr_review` |
 
-Plugin hooks push the map and cards automatically and keep them small; the MCP tools are the fallback and give the full text. Accounts without Prime developer security get only a notice to contact their account team or Prime admin. With it, the security map tells the hooks the account's mode: base accounts get the security map's guardrail titles, with full rules through the details tool; advanced accounts also get file cards, plan reviews and PR reviews. When an account admin turns developer guardrails off, the hooks stay silent. Everything goes through the `/dev` routes. Version `1.5.0-alpha.12` is an unpublished alpha.
+Plugin hooks push the security context automatically and keep it small; the MCP tools are the fallback and give the full text. One agent session is one Prime session, across every repository it touches, through resume and compaction. Accounts without Prime developer security get only a notice to contact their account team or Prime admin. With it, base accounts get the guardrail rules that apply to each file, with full rules through the details tool; advanced accounts also get each file's security cards, plan reviews and PR reviews. When an account admin turns developer guardrails off, the hooks stay silent. Everything goes through the `/dev` routes. Version `1.5.0-alpha.13` is an unpublished alpha.
 
 This is policy guidance, not a sandbox or compliance certification. Hooks and reminders are advisory; they do not prove policies were applied. No edit telemetry is collected.
 
@@ -25,20 +24,20 @@ This is policy guidance, not a sandbox or compliance certification. Hooks and re
 
 ## Plugin or skill?
 
-Install the **plugin** for your client. It contains the skill, the Prime MCP server connection, and hooks that push the security map and per-file security cards into the agent's context without being asked.
+Install the **plugin** for your client. It contains the skill, the Prime MCP server connection, and hooks that push per-file security context into the agent's context without being asked.
 
 The **skill alone** does not run automatically and does not connect the MCP server. Use it only for clients without a plugin, such as Copilot agent mode in IDEs.
 
 | Client | Plugin hooks | MCP server | Skill only |
 |---|---|---|---|
-| Claude Code | Map at session start, resume, compaction; cards on Read, Edit, Write | Plugin | Yes |
-| Codex | Map at session start, resume, compaction; cards on `apply_patch` | Plugin | Yes |
-| GitHub Copilot CLI | Map at session start and resume; cards on view, edit, create | Plugin | Yes (also IDE agent mode) |
-| Cursor | Map at session start; cards on Read, Write | Plugin | Yes |
+| Claude Code | Context at session start, resume, compaction; per file on Read, Edit, Write | Plugin | Yes |
+| Codex | Context at session start, resume, compaction; per file on `apply_patch` | Plugin | Yes |
+| GitHub Copilot CLI | Context at session start and resume; per file on view, edit, create | Plugin | Yes (also IDE agent mode) |
+| Cursor | Context at session start; per file on Read, Write | Plugin | Yes |
 | OpenCode 2.x | Every model request | Manual | Yes |
 | Pi | Every agent run | MCP extension | Yes |
 
-Hooks send only the repository identity and relative paths, spend at most 2.5 seconds on the network and time out after five; each file gets one card per session. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
+Hooks resolve each file's repository from its own git root and `origin` remote, send only repository identities and relative paths, spend at most 2.5 seconds on the network and time out after five; each file is sent once per session. At session start they send the working directory only when it is inside a git repository. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
 
 Install the plugin **or** the skill for a given client, not both; both together duplicate the skill.
 
@@ -69,7 +68,7 @@ copilot plugin marketplace add PrimeSecurityAI/prime-security-ai-plugins
 copilot plugin install prime-security-dev@prime
 ```
 
-Copilot reads `.github/plugin/plugin.json`, which registers the skill, `hooks/copilot.json` and the MCP server. Copilot has no post-compaction hook event, so after a long session invoke the skill again if the security map was compacted away.
+Copilot reads `.github/plugin/plugin.json`, which registers the skill, `hooks/copilot.json` and the MCP server. Copilot has no post-compaction hook event, so after a long session invoke the skill again if the security context was compacted away.
 
 ### Cursor
 
@@ -129,7 +128,7 @@ Ask for the other features in plain words, for example "security-review this pla
 ## Data and limitations
 
 - Tools send repository identity and relative paths; source files are not uploaded. A plan review uploads the plan Markdown and creates a Prime security design review.
-- The security map, cards and details enter the agent's context and are subject to your AI provider's data handling.
+- Security context and details enter the agent's context and are subject to your AI provider's data handling.
 - Security context is stored analysis; it does not verify uncommitted code.
 - Mitigation reports record only developer-confirmed issue ids and do not close findings.
 - Hooks and reminders are advisory; there is no "loaded" marker that could falsely certify success.

@@ -19,7 +19,7 @@ OpenCode, Pi and skill-only installations do not connect the server. Add it your
 
 ## Security context hooks
 
-The Claude Code, Codex, GitHub Copilot CLI and Cursor plugins run `scripts/prime_hooks.py` (`python3`, Git) to push context: a small security map at session start, resume and compaction, and one security card per file the agent reads or edits (Codex: files changed with `apply_patch`). Each hook sends only the repository identity and relative paths, has a 2.5-second network budget and a 5-second hook timeout, and prints nothing on failure; at session start it falls back to a static reminder.
+The Claude Code, Codex, GitHub Copilot CLI and Cursor plugins run `scripts/prime_hooks.py` (`python3`, Git) to push security context: for the working directory's repository at session start, resume and compaction, and for each file the agent reads or edits in any repository (Codex: files changed with `apply_patch`), all in one Prime session per agent session. Each hook sends only repository identities and relative paths, has a 2.5-second network budget and a 5-second hook timeout, and prints nothing on failure; at session start it falls back to a static reminder.
 
 The hooks call the Prime API with a token, separate from the MCP login, resolved in this order:
 
@@ -28,7 +28,7 @@ The hooks call the Prime API with a token, separate from the MCP login, resolved
 
 Never paste a token into chat. Without a token the hooks only add the session reminder, and the agent uses the MCP tools instead.
 
-In Codex, run `/hooks` and trust the Prime hooks; installing the plugin does not trust them. Per-session state (context id, files already carded) is kept in `${XDG_CACHE_HOME:-$HOME/.cache}/prime-security/sessions/`.
+In Codex, run `/hooks` and trust the Prime hooks; installing the plugin does not trust them. Per-session state (context id, files already sent, each folder's repository) is kept in `${XDG_CACHE_HOME:-$HOME/.cache}/prime-security/sessions/`.
 
 ## Custom API origin
 
@@ -49,6 +49,6 @@ This only writes `~/.config/prime-security/approved-origins.json` in your accoun
 | No Prime tools | Connect the server as above and restart the client. |
 | Prime tools listed but no `get_developer_*` tools | Developer security is not enabled for the account: contact your account team or Prime admin. |
 | 401 | Log in again with the client's command above. |
-| Only the reminder, no map or cards | Configure the hook token, approve a custom origin, trust the hooks, and check the repository has an `origin` remote on GitHub, GitLab or Bitbucket. |
+| Only the reminder, no security context | Configure the hook token, approve a custom origin, trust the hooks, and check the repository has an `origin` remote on GitHub, GitLab or Bitbucket. |
 | 403 developer security not enabled | Contact your account team or Prime admin to enable it. |
-| 409 `developer_feature_disabled` | Developer guardrails are off, or the account has base developer security (guardrails only). |
+| 409 `developer_feature_disabled` | Developer guardrails are off, or the account has base developer security (guardrails only) and called an advanced tool. |

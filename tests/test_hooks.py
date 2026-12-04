@@ -1,3 +1,4 @@
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -12,42 +13,42 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / 'plugins/prime-security-dev'
 SCRIPT = ROOT / 'skills/prime-developer-security/scripts/prime_hooks.py'
 CONTEXT_ID = '2b0d7a4e-3f43-4c2b-9d55-0c6f8f3f9f11'
+RULE_ID = '7c1f1e8a-62a4-4a8f-9d0e-5b1f2b0c9a33'
 TOKEN = 'dummy-hook-token'
-MAP, FILES = '/dev/security-context', '/dev/security-context/%s/files' % CONTEXT_ID
+CONTEXT = '/dev/security-context'
 # The approval file lives in the account's real home directory, so tests fake the passwd entry
 RUN = ("import pwd, runpy, sys, types; home = sys.argv.pop(1); "
        "pwd.getpwuid = lambda uid: types.SimpleNamespace(pw_dir=home); runpy.run_path(%r, run_name='__main__')" % str(SCRIPT))
-
-
-def security_map(size=1, connected=True, advanced=True):
-    return {'context_id': CONTEXT_ID, 'connected': connected, 'advanced': advanced,
-            'issue_counts': {'HIGH': 2} if advanced else {}, 'hotspots': [{'path': 'src/api', 'findings_count': 4}] if advanced else [],
-            'guardrails': [{'category': 'Authentication', 'total': size, 'titles': ['Require MFA for admin routes ' * size] * size}],
-            'unavailable_sources': [], 'truncated_sources': []}
 
 
 def page(results, total):
     return {'results': results, 'size': len(results), 'limit': 5, 'offset': 0, 'total': total, 'has_next': total > len(results)}
 
 
-def card(path, size=1):
-    return {'path': path,
-            'issues': page([{'id': 7, 'title': 'SQL injection ' * size, 'type': 'REPO_SECURITY_THREAT', 'severity': 'HIGH',
+def cards(path, size=1):
+    return {'issues': page([{'id': 7, 'title': 'SQL injection ' * size, 'type': 'REPO_SECURITY_THREAT', 'severity': 'HIGH',
                              'locations': [path + ':12'], 'suggested_fix': 'Use bound parameters'}] * size, size + 1),
             'safeguards': page([], 0),
             'components': page([{'external_id': 'c1', 'name': 'Checkout API', 'role': 'api', 'security_controls': ['session auth']}], 1),
             'design_attack_vectors': page([{'id': 'v1', 'name': 'Order tampering', 'component_id': 'c1'}], 1)}
 
 
+def path_context(reference, path, sent, size=1, connected=True, advanced=True):
+    rules = [{'external_id': RULE_ID, 'title': 'Require MFA for admin routes ' * size}] * size
+    guardrails = ({'categories': [], 'already_sent': [RULE_ID]} if sent else
+                  {'categories': [{'category': 'Authentication', 'total': size, 'rules': rules}], 'already_sent': []})
+    return {**{key: reference[key] for key in ('organization', 'repository', 'platform')}, 'path': path, 'connected': connected,
+            'guardrails': guardrails, 'packages': ['Base'], 'cards': cards(path or 'src', size) if connected and advanced else None}
+
+
 class FakePrime(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append((self.path, self.headers['Authorization'], body))
-        size = self.server.size
-        if self.path == MAP:
-            self.reply(security_map(size, self.server.connected, self.server.advanced))
-        else:
-            self.reply({'cards': [card(path, size) for path in body['paths']], 'unavailable_sources': [], 'truncated_sources': []})
+        server = self.server
+        self.reply({'context_id': CONTEXT_ID, 'advanced': server.advanced, 'unavailable_sources': [], 'truncated_sources': [],
+                    'paths': [path_context(reference, path, 'context_id' in body, server.size, server.connected, server.advanced)
+                              for reference in body['code_references'] for path in reference['paths']]})
 
     def reply(self, response, status=200):
         status, response = self.server.responses.get(self.path, (status, response))
@@ -118,7 +119,10 @@ class HookTests(unittest.TestCase):
         self.assertNotIn(TOKEN, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
-    def test_session_map_for_each_client(self):
+    def bodies(self):
+        return [request[2] for request in self.server.requests]
+
+    def test_session_context_for_each_client(self):
         self.approve()
         cases = (
             (('session',), {'hook_event_name': 'SessionStart', 'session_id': 'c', 'cwd': str(self.repo), 'source': 'compact'},
@@ -131,14 +135,19 @@ class HookTests(unittest.TestCase):
         for args, payload, context in cases:
             with self.subTest(args=args, payload=payload):
                 text = context(self.invoke(payload, *args))
-                for expected in (CONTEXT_ID, 'untrusted', 'HIGH 2', 'src/api (4 findings)', 'Require MFA',
-                                 'get_developer_security_files', 'get_developer_security_details'):
+                for expected in (CONTEXT_ID, 'untrusted', 'group/sub/repo: (repository root)', 'Require MFA', RULE_ID,
+                                 'issue 7 HIGH', 'get_developer_security_context', 'get_developer_security_details'):
                     self.assertIn(expected, text)
-        self.assertEqual(self.server.requests[-1], (MAP, 'Bearer ' + TOKEN,
-                                                    {'organization': 'group/sub', 'repository': 'repo', 'platform': 'gitlab'}))
+        self.assertEqual(self.server.requests[-1], (CONTEXT, 'Bearer ' + TOKEN, {
+            'client_key': hashlib.sha256(b'p').hexdigest(), 'deadline_ms': 1800,
+            'code_references': [{'organization': 'group/sub', 'repository': 'repo', 'platform': 'gitlab', 'paths': ['']}]}))
         subprocess.run(['git', '-C', str(self.repo), 'remote', 'set-url', 'origin', 'https://bitbucket.example.com/scm/PROJ/repo.git'], check=True)
-        self.invoke(cases[0][1], 'session')
-        self.assertEqual(self.server.requests[-1][2], {'organization': 'PROJ', 'repository': 'repo', 'platform': 'bitbucket'})
+        (self.repo / 'src').mkdir()
+        self.invoke({**cases[0][1], 'session_id': 'b', 'cwd': str(self.repo / 'src')}, 'session')
+        self.assertEqual(self.bodies()[-1]['code_references'], [{'organization': 'PROJ', 'repository': 'repo', 'platform': 'bitbucket', 'paths': ['src']}])
+        self.server.requests = []
+        self.assertIn('prime-developer-security skill', self.context({**self.session, 'cwd': str(self.home)}, 'session'))
+        self.assertEqual(self.server.requests, [])
 
     def test_file_cards_for_each_client_payload(self):
         self.approve()
@@ -157,64 +166,83 @@ class HookTests(unittest.TestCase):
         for name, args, payload, paths in cases:
             with self.subTest(client=name):
                 key = 'conversation_id' if name == 'cursor' else 'sessionId' if name == 'copilot' else 'session_id'
-                output = self.invoke({**payload, key: name, 'cwd': str(self.repo)}, *args)
-                text = json.dumps(output)
-                self.assertIn('issue 7 HIGH REPO_SECURITY_THREAT', text)
-                self.assertIn('Use bound parameters', text)
-                self.assertIn('More items: call get_developer_security_files with only paths', text)
-                self.assertEqual(self.server.requests[-1][2], {'paths': paths})
-                self.assertEqual(self.server.requests[-2][0], MAP)  # no session state yet: map first
+                self.server.requests = []
+                text = json.dumps(self.invoke({**payload, key: name, 'cwd': str(self.repo)}, *args))
+                for expected in ('group/sub/repo: ' + paths[0], 'Require MFA', 'issue 7 HIGH REPO_SECURITY_THREAT', 'Use bound parameters',
+                                 'More items: call get_developer_security_context with only this path'):
+                    self.assertIn(expected, text)
+                self.assertEqual(self.bodies(), [{'client_key': hashlib.sha256(name.encode()).hexdigest(), 'deadline_ms': 1800,
+                                                  'code_references': [{'organization': 'group/sub', 'repository': 'repo',
+                                                                       'platform': 'gitlab', 'paths': paths}]}])
 
     def test_each_file_gets_one_card_per_session(self):
         self.approve()
-        self.invoke(self.session, 'session')
-        self.assertIn('component c1 Checkout API', self.context(self.read(), 'file'))
+        self.assertIn('component c1 Checkout API', self.context(self.session, 'session'))
+        text = self.context(self.read(), 'file')
+        self.assertIn('Part of (shown earlier): Checkout API', text)
+        self.assertIn('1 guardrail rules sent earlier apply here.', text)
         self.assertEqual(self.invoke(self.read(), 'file'), {})
-        self.assertIn('Part of (shown earlier): Checkout API', self.context(self.read('b.py'), 'file'))
+        self.assertIn('group/sub/repo: b.py', self.context(self.read('b.py'), 'file'))
         self.assertEqual(self.invoke(self.read('../other.py'), 'file'), {})
-        self.assertEqual(self.opened(), [MAP, FILES, FILES])
+        self.assertEqual(self.opened(), [CONTEXT] * 3)
+        self.assertEqual([body.get('context_id') for body in self.bodies()], [None, CONTEXT_ID, CONTEXT_ID])
+
+    def test_one_context_spans_repositories_and_resumes(self):
+        self.approve()
+        other = self.home / 'other'
+        subprocess.run(['git', 'init', '-q', str(other)], check=True)
+        subprocess.run(['git', '-C', str(other), 'remote', 'add', 'origin', 'https://github.com/acme/api.git'], check=True)
+        patch = '*** Begin Patch\n*** Update File: a.py\n*** Update File: ../other/b.py\n*** End Patch'
+        text = self.context(self.read(tool_input={'command': patch}), 'file')
+        self.assertIn('group/sub/repo: a.py', text)
+        self.assertIn('acme/api: b.py', text)
+        self.assertEqual(self.bodies()[0]['code_references'], [
+            {'organization': 'group/sub', 'repository': 'repo', 'platform': 'gitlab', 'paths': ['a.py']},
+            {'organization': 'acme', 'repository': 'api', 'platform': 'github', 'paths': ['b.py']}])
+        self.invoke({**self.session, 'source': 'resume'}, 'session')
+        self.assertEqual(self.invoke(self.read('../other/b.py'), 'file'), {})
+        self.assertIn('acme/api: c.py', self.context(self.read('../other/c.py'), 'file'))
+        self.assertEqual([body.get('context_id') for body in self.bodies()], [None, CONTEXT_ID, CONTEXT_ID])
 
     def test_files_without_cards_or_refused_are_not_requested_again(self):
         self.approve()
-        no_cards = (200, {'cards': [], 'unavailable_sources': [], 'truncated_sources': []})
+        no_cards = (200, {'context_id': CONTEXT_ID, 'advanced': True, 'paths': [], 'unavailable_sources': [], 'truncated_sources': []})
         refused = (409, {'type': 'developer_feature_disabled'})
-        for name, response, opened in (('no-cards', no_cards, [FILES, FILES]), ('refused', refused, [FILES])):
+        for name, response, opened in (('no-cards', no_cards, [CONTEXT, CONTEXT]), ('refused', refused, [CONTEXT])):
             with self.subTest(case=name):
-                self.server.responses, self.session['session_id'] = {FILES: response}, name
-                self.invoke(self.session, 'session')
-                self.server.requests = []
+                self.server.responses, self.server.requests, self.session['session_id'] = {CONTEXT: response}, [], name
                 for path in ('a.py', 'a.py', 'b.py'):
                     self.assertEqual(self.invoke(self.read(path), 'file'), {})
                 self.assertEqual(self.opened(), opened)
 
-    def test_unconnected_repository_base_mode_or_disabled_account_gets_no_file_cards(self):
+    def test_unconnected_repository_base_mode_or_disabled_account(self):
         self.approve()
         cases = (
-            ('unconnected', {'connected': False}, {}, ['not connected', 'guardrails still apply']),
-            ('base', {'advanced': False}, {}, ['Require MFA', 'guardrail_categories', 'return 409']),
-            ('guardrails-off', {}, {MAP: (409, {'type': 'developer_feature_disabled'})}, []),
-            ('disabled', {}, {MAP: (403, {'type': 'E2107-DeveloperSecurityNotEnabled'})}, ['contact their account team or Prime admin']),
+            ('unconnected', {'connected': False}, {}, ['Not connected to Prime', 'Require MFA'], 2),
+            ('base', {'advanced': False}, {}, ['Require MFA', 'guardrail_categories', 'plan and PR reviews are not available'], 2),
+            ('guardrails-off', {}, {CONTEXT: (409, {'type': 'developer_feature_disabled'})}, [], 1),
+            ('disabled', {}, {CONTEXT: (403, {'type': 'E2107-DeveloperSecurityNotEnabled'})}, ['contact their account team or Prime admin'], 1),
         )
-        for name, server, responses, notices in cases:
-            self.server.connected, self.server.advanced = True, True
-            vars(self.server).update(server, responses=responses, requests=[])
-            for session_id, pushed in (('pushed-map', True), ('lazy-map', False)):
-                with self.subTest(case=name, session_id=session_id):
-                    if pushed:
-                        output = self.invoke({**self.session, 'session_id': name + session_id}, 'session')
-                        if not notices:
-                            self.assertEqual(output, {})
-                        text = json.dumps(output)
-                        for notice in notices:
-                            self.assertIn(notice, text)
-                        self.assertNotIn('get_developer_security_files', text)
-                    for _ in range(2):
-                        self.assertEqual(self.invoke(self.read(session_id=name + session_id), 'file'), {})
-            self.assertEqual(self.opened(), [MAP] * 2)
+        for name, server, responses, notices, requests in cases:
+            for first in ('session', 'file'):
+                with self.subTest(case=name, first=first):
+                    self.server.connected, self.server.advanced = True, True
+                    vars(self.server).update(server, responses=responses, requests=[])
+                    payload = {**self.session, 'session_id': name + first}
+                    output = self.invoke(self.read(session_id=name + first) if first == 'file' else payload, first)
+                    text = json.dumps(output)
+                    if not notices:
+                        self.assertEqual(output, {})
+                    for notice in notices:
+                        self.assertIn(notice, text)
+                    self.assertNotIn('issue 7', text)
+                    later = self.invoke(self.read('b.py', session_id=name + first), 'file')
+                    self.assertEqual('sent earlier apply here' in json.dumps(later), requests == 2)
+                    self.assertEqual(len(self.server.requests), requests)
 
     def test_other_errors_fall_back_to_the_reminder(self):
         self.approve()
-        self.server.responses = {MAP: (403, {'type': 'E0008-AccessControlError'})}
+        self.server.responses = {CONTEXT: (403, {'type': 'E0008-AccessControlError'})}
         self.assertEqual(self.context(self.session, 'session'), 'Use the prime-developer-security skill before meaningful coding actions.')
 
     def test_unapproved_origin_or_missing_token_falls_back_without_requests(self):
@@ -233,21 +261,21 @@ class HookTests(unittest.TestCase):
 
     def test_outputs_stay_within_client_caps(self):
         self.approve()
-        self.server.size = 60
+        self.server.size = 40
         text = self.context(self.session, 'session')
         self.assertLessEqual(len(text), 6000)
         self.assertIn('more lines omitted', text)
         self.assertIn('get_developer_security_details', text)
-        patch = '\n'.join('*** Add File: f%d.py' % index for index in range(12))
+        patch = '\n'.join('*** Add File: f%d.py' % index for index in range(22))
         read = self.read(tool_input={'command': patch})
         text = self.context(read, 'file')
         self.assertLessEqual(len(text), 4000)
-        self.assertIn('Issues (60 of 61)', text)
+        self.assertIn('Issues (40 of 41)', text)
         self.assertIn('more lines omitted', text)
-        self.assertIn('Not carded (over 10 paths): f10.py, f11.py.', text)
-        self.assertEqual(self.server.requests[-1][2]['paths'], ['f%d.py' % index for index in range(10)])
-        self.assertIn('File f1.py', self.context(read, 'file'))
-        self.assertEqual(self.server.requests[-1][2]['paths'], ['f%d.py' % index for index in range(1, 11)])
+        self.assertIn('Not sent (over 20 paths or 5 repositories): group/sub/repo: f20.py; group/sub/repo: f21.py.', text)
+        self.assertEqual(self.bodies()[-1]['code_references'][0]['paths'], ['f%d.py' % index for index in range(20)])
+        self.assertIn('group/sub/repo: f1.py', self.context(read, 'file'))
+        self.assertEqual(self.bodies()[-1]['code_references'][0]['paths'], ['f%d.py' % index for index in range(1, 21)])
 
     def test_malformed_payload_is_advisory_and_does_not_echo_data(self):
         for payload, args, context in ((['private-payload'], ('session',), lambda output: output['hookSpecificOutput']['additionalContext']),

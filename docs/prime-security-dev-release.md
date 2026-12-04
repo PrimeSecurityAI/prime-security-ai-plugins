@@ -1,6 +1,6 @@
 # Prime Security Dev release checklist
 
-Proposed unpublished version: **1.5.0-alpha.9**. Record the immutable commit, client/model versions, OS and API origin with results. Operator behavior and version stay unchanged.
+Proposed unpublished version: **1.5.0-alpha.10**. Record the immutable commit, client/model versions, OS and API origin with results. Operator behavior and version stay unchanged.
 
 ## What changed in alpha.7 and alpha.8
 

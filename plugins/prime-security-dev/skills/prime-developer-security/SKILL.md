@@ -25,7 +25,7 @@ With the plugin hooks, a small security map arrives at session start and a secur
 - Apply the relevant guardrails and name the titles that shaped your change. `connected: false` means the repository is not connected to Prime, so there are no stored code findings for its files: say so. Guardrails still apply.
 - Report `unavailable_sources` and `truncated_sources`. This is stored analysis, not a scan of uncommitted code.
 
-When the task is done, call `report_developer_security_context_outcome` once with the `context_id` and `feedback` on each delivered item you used: `kind`, `id` as a string, `helpful` and a short `reason`. Kinds and ids: `attack_vector` with the issue `id`, `safeguard` with its `id`, `component` with its `external_id`, `design_attack_vector` with its `id`, `guardrail` with the map category. Add `issue_ids` only for issues the developer explicitly confirmed fixed. It records metrics and does not close findings.
+As soon as a delivered item helps your change, or turns out not to help, call `report_developer_security_context_outcome` right away with the `context_id` and `feedback` on that item, and call it again for later items; a later report for the same item replaces the earlier one. Each feedback item has `kind`, `id` as a string, `helpful` and a short `reason`. Kinds and ids: `attack_vector` with the issue `id`, `safeguard` with its `id`, `component` with its `external_id`, `design_attack_vector` with its `id`, `guardrail` with the map category. Add `issue_ids` as soon as the developer explicitly confirms an issue fixed, and only then. It records metrics and does not close findings.
 
 ## 2. Security plan review: on request
 

@@ -10,7 +10,7 @@ Bring Prime Security into coding agents in **Claude Code, Codex, GitHub Copilot,
 | Security plan review | On request | `create_developer_security_plan`, `get_developer_security_plan` |
 | PR security review | On request | `start_developer_pr_review`, `get_developer_pr_review` |
 
-Plugin hooks push the map and cards automatically and keep them small; the MCP tools are the fallback and give the full text. Accounts without Prime developer security get only a notice to contact their account team or Prime admin. With it, the security map tells the hooks the account's mode: base accounts get the security map's guardrail titles, with full rules through the details tool; advanced accounts also get file cards, plan reviews and PR reviews. When an account admin turns developer guardrails off, the hooks stay silent. Everything goes through the `/dev` routes. Version `1.5.0-alpha.9` is an unpublished alpha.
+Plugin hooks push the map and cards automatically and keep them small; the MCP tools are the fallback and give the full text. Accounts without Prime developer security get only a notice to contact their account team or Prime admin. With it, the security map tells the hooks the account's mode: base accounts get the security map's guardrail titles, with full rules through the details tool; advanced accounts also get file cards, plan reviews and PR reviews. When an account admin turns developer guardrails off, the hooks stay silent. Everything goes through the `/dev` routes. Version `1.5.0-alpha.10` is an unpublished alpha.
 
 This is policy guidance, not a sandbox or compliance certification. Hooks and reminders are advisory; they do not prove policies were applied. No edit telemetry is collected.
 

@@ -7,7 +7,7 @@ All tools are on the Prime MCP server and act as the signed-in user. The plugin 
 | Security context | `get_developer_security_map` | `organization`, `repository`, `platform` | Security map |
 | | `get_developer_security_files` | `context_id`, `paths` (1–10), query `limit` (≤5 per kind) and `offset` (non-zero needs exactly one path) | File cards |
 | | `get_developer_security_details` | `context_id`, `issue_ids`, `safeguard_ids`, `component_ids` (≤10 each), `guardrail_categories` (≤5), `limit`, `offset` (page design attack vectors or guardrail rules, one per request) | Full text |
-| | `report_developer_security_context_outcome` | `context_id`, `feedback[] {kind, id (string), helpful, reason?}` (≤50, delivered items only), `issue_ids` (≤20, confirmed fixed); at least one of them | Recorded outcome |
+| | `report_developer_security_context_outcome` | `context_id`, `feedback[] {kind, id (string), helpful, reason?}` (≤50, delivered items only), `issue_ids` (≤20, confirmed fixed); at least one of them; call per item as it helps, a later report for an item replaces the earlier one | Recorded outcome |
 | Security plan | `create_developer_security_plan` | `code_references`, `title`, `markdown`, `context_id?` | Plan with `id`, `security_review_id` |
 | | `get_developer_security_plan` | `plan_id` | Plan with `security_review` |
 | PR security review | `start_developer_pr_review` | `pr_ref`, `context_id?` | `job`, `review` |

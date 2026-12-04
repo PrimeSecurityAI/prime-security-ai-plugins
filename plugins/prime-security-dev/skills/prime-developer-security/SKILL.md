@@ -1,6 +1,6 @@
 ---
 name: prime-developer-security
-description: Use when implementing features, fixing bugs, refactoring or writing tests, to apply the organization's Prime Security guardrails and security context; also when asked for a Prime security review of a plan or a pull request.
+description: Use when implementing features, fixing bugs, refactoring or writing tests, to apply the organization's Prime Security guardrails and security context; also when writing an implementation plan or finishing work for a pull request, to offer a Prime security review of the plan or the pull request.
 ---
 
 # Prime developer security
@@ -27,17 +27,17 @@ With the plugin hooks, a small security map arrives at session start and a secur
 
 As soon as a delivered item helps your change, or turns out not to help, call `report_developer_security_context_outcome` right away with the `context_id` and `feedback` on that item, and call it again for later items; a later report for the same item replaces the earlier one. Each feedback item has `kind`, `id` as a string, `helpful` and a short `reason`. Kinds and ids: `attack_vector` with the issue `id`, `safeguard` with its `id`, `component` with its `external_id`, `design_attack_vector` with its `id`, `guardrail` with the `external_id` of a guardrail rule from details (fetch a category's rules before applying them, so the guardrails that helped can be reported). Add `issue_ids` as soon as the developer explicitly confirms an issue fixed, and only then. It records metrics and does not close findings.
 
-## 2. Security plan review: on request
+## 2. Security plan review: offer it for every plan
 
-When asked to security-review a plan:
+Advanced accounts only. When you have written an implementation plan, before you start implementing it, ask the developer whether to run Prime's security review on the plan. Run it when they say yes or ask for one:
 
 1. Call `create_developer_security_plan` with `code_references`, a `title`, the plan as `markdown` and the session's `context_id` when you have one. Keep the returned `id`.
 2. Poll `get_developer_security_plan` with `plan_id` about every 30 seconds, reporting `security_review.processing_status.processing_progress_percent`, until `job_status` is `COMPLETED` or `FAILED`. After 15 minutes, give the user the plan id and stop polling.
 3. Present `risk_score`, `summary`, `top_recommendations`, `policy_recommendations`, `attack_scenarios` and `stride_threats`, then revise the plan to address them.
 
-## 3. PR security review: on request
+## 3. PR security review: offer it when the work is done
 
-When asked for a security review of a pull request:
+Advanced accounts only. When the work is done and pushed to a pull request, ask the developer whether to run Prime's security review on that pull request. Run it when they say yes or ask for one:
 
 1. Call `start_developer_pr_review` with `pr_ref` `{organization, repository, platform, pull_request}` and the session's `context_id` when you have one. This starts Prime's PR review flow; Prime decides whether to reuse a running review.
 2. Poll `get_developer_pr_review` with `review.id` about every 30 seconds while `review_state` is `PENDING`, `PROCESSING` or `WAITING_FOR_CATALOG`. After 15 minutes, give the user the review id and stop polling.

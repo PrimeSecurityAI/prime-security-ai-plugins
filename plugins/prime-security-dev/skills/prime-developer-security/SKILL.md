@@ -15,7 +15,7 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 
 ## 1. Security context: while coding
 
-When the map's `advanced` is false, the account has base developer security: use only the map's guardrail titles, details `guardrail_categories` and outcome feedback on guardrail categories, nothing else. Advanced accounts use everything below.
+When the map's `advanced` is false, the account has base developer security: use only the map's guardrail titles, details `guardrail_categories` and outcome feedback on the guardrails details returned, nothing else. Advanced accounts use everything below.
 
 With the plugin hooks, a small security map arrives at session start and a security card arrives for each file you read or edit, both carrying a `context_id`. Without hooks, call `get_developer_security_map` with the repository identity once and keep its `context_id`. Either way, pass that `context_id` to every Prime developer tool that takes one, including `create_developer_security_plan` and `start_developer_pr_review`, so the calls show as one session.
 
@@ -25,7 +25,7 @@ With the plugin hooks, a small security map arrives at session start and a secur
 - Apply the relevant guardrails and name the titles that shaped your change. `connected: false` means the repository is not connected to Prime, so there are no stored code findings for its files: say so. Guardrails still apply.
 - Report `unavailable_sources` and `truncated_sources`. This is stored analysis, not a scan of uncommitted code.
 
-As soon as a delivered item helps your change, or turns out not to help, call `report_developer_security_context_outcome` right away with the `context_id` and `feedback` on that item, and call it again for later items; a later report for the same item replaces the earlier one. Each feedback item has `kind`, `id` as a string, `helpful` and a short `reason`. Kinds and ids: `attack_vector` with the issue `id`, `safeguard` with its `id`, `component` with its `external_id`, `design_attack_vector` with its `id`, `guardrail` with the map category. Add `issue_ids` as soon as the developer explicitly confirms an issue fixed, and only then. It records metrics and does not close findings.
+As soon as a delivered item helps your change, or turns out not to help, call `report_developer_security_context_outcome` right away with the `context_id` and `feedback` on that item, and call it again for later items; a later report for the same item replaces the earlier one. Each feedback item has `kind`, `id` as a string, `helpful` and a short `reason`. Kinds and ids: `attack_vector` with the issue `id`, `safeguard` with its `id`, `component` with its `external_id`, `design_attack_vector` with its `id`, `guardrail` with the `external_id` of a guardrail rule from details (fetch a category's rules before applying them, so the guardrails that helped can be reported). Add `issue_ids` as soon as the developer explicitly confirms an issue fixed, and only then. It records metrics and does not close findings.
 
 ## 2. Security plan review: on request
 

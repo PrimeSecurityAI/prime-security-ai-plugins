@@ -320,7 +320,7 @@ The recommended installation of the cross-client Prime API skill for Claude Code
 
 ### prime-security-dev
 
-The proposed unpublished `1.5.0-alpha.10` pushes a small security map at session start and a security card for each file the agent reads or edits, with guardrails and deeper context through the Prime MCP server's developer tools, and Prime security reviews of plans and pull requests on request. It includes hooks or reminder adapters for Claude Code, Codex, GitHub Copilot CLI, Cursor, OpenCode, and Pi. Install separately from the operator skill; see the [installation and support guide](plugins/prime-security-dev/README.md).
+The proposed unpublished `1.5.0-alpha.11` pushes a small security map at session start and a security card for each file the agent reads or edits, with guardrails and deeper context through the Prime MCP server's developer tools, and Prime security reviews of plans and pull requests on request. It includes hooks or reminder adapters for Claude Code, Codex, GitHub Copilot CLI, Cursor, OpenCode, and Pi. Install separately from the operator skill; see the [installation and support guide](plugins/prime-security-dev/README.md).
 
 ## Structure
 

@@ -266,16 +266,16 @@ class HookTests(unittest.TestCase):
         self.assertLessEqual(len(text), 6000)
         self.assertIn('more lines omitted', text)
         self.assertIn('get_developer_security_details', text)
-        patch = '\n'.join('*** Add File: f%d.py' % index for index in range(22))
+        patch = '\n'.join('*** Add File: f%d.py' % index for index in range(12))
         read = self.read(tool_input={'command': patch})
         text = self.context(read, 'file')
         self.assertLessEqual(len(text), 4000)
         self.assertIn('Issues (40 of 41)', text)
         self.assertIn('more lines omitted', text)
-        self.assertIn('Not sent (over 20 paths or 5 repositories): group/sub/repo: f20.py; group/sub/repo: f21.py.', text)
-        self.assertEqual(self.bodies()[-1]['code_references'][0]['paths'], ['f%d.py' % index for index in range(20)])
+        self.assertIn('Not sent (over 10 paths or 5 repositories): group/sub/repo: f10.py; group/sub/repo: f11.py.', text)
+        self.assertEqual(self.bodies()[-1]['code_references'][0]['paths'], ['f%d.py' % index for index in range(10)])
         self.assertIn('group/sub/repo: f1.py', self.context(read, 'file'))
-        self.assertEqual(self.bodies()[-1]['code_references'][0]['paths'], ['f%d.py' % index for index in range(1, 21)])
+        self.assertEqual(self.bodies()[-1]['code_references'][0]['paths'], ['f%d.py' % index for index in range(1, 11)])
 
     def test_malformed_payload_is_advisory_and_does_not_echo_data(self):
         for payload, args, context in ((['private-payload'], ('session',), lambda output: output['hookSpecificOutput']['additionalContext']),

@@ -15,7 +15,7 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 
 ## 1. Security context: while coding
 
-With the plugin hooks, security context arrives at session start (for the working directory's repository) and for each file you read or edit in any repository, all under one `context_id` for the whole session. Without hooks, or for files and directories that have no context yet, call `get_developer_security_context` with `code_references`: up to 5 repositories, each once, as `{organization, repository, platform, paths}`, at most 20 paths in total, and the session's `context_id` once you have one. Keep the returned `context_id` and pass it to every Prime developer tool that takes one, including `create_developer_security_plan` and `start_developer_pr_review`, so the calls show as one session.
+With the plugin hooks, security context arrives at session start (for the working directory's repository) and for each file you read or edit in any repository, all under one `context_id` for the whole session. Without hooks, or for files and directories that have no context yet, call `get_developer_security_context` with `code_references`: up to 5 repositories, each once, as `{organization, repository, platform, paths}`, at most 10 paths in total, and the session's `context_id` once you have one. Keep the returned `context_id` and pass it to every Prime developer tool that takes one, including `create_developer_security_plan` and `start_developer_pr_review`, so the calls show as one session.
 
 When the response's `advanced` is false, the account has base developer security: guardrails only. Use the guardrail rules, details `guardrail_categories` and outcome feedback on guardrails, nothing else. Advanced accounts use everything below.
 

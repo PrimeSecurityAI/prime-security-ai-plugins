@@ -4,7 +4,7 @@ All tools are on the Prime MCP server and act as the signed-in user. The plugin 
 
 | Feature | Tool | Arguments | Returns |
 |---|---|---|---|
-| Security context | `get_developer_security_context` | `context_id?`, `client_key?`, `code_references[] {organization, repository, platform, paths}` (1–5 repositories, each once, ≤20 paths in total), `deadline_ms?`, query `limit` (≤5 per card kind) and `offset` (non-zero needs exactly one path) | Security context per path |
+| Security context | `get_developer_security_context` | `context_id?`, `client_key?`, `code_references[] {organization, repository, platform, paths}` (1–5 repositories, each once, ≤10 paths in total), `deadline_ms?`, query `limit` (≤5 per card kind) and `offset` (non-zero needs exactly one path) | Security context per path |
 | | `get_developer_security_details` | `context_id`, `issue_ids`, `safeguard_ids`, `component_ids` (≤10 each), `guardrail_categories` (≤5), `limit`, `offset` (page design attack vectors or guardrail rules, one per request) | Full text |
 | | `report_developer_security_context_outcome` | `context_id`, `feedback[] {kind, id (string), helpful, reason?}` (≤50, delivered items only), `issue_ids` (≤20, confirmed fixed); at least one of them; call per item as it helps, a later report for an item replaces the earlier one | Recorded outcome |
 | Security plan | `create_developer_security_plan` | `code_references`, `title`, `markdown`, `context_id?` | Plan with `id`, `security_review_id` |

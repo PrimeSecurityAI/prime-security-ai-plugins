@@ -175,10 +175,10 @@ class Prime:
         self.origin = api_origin()
         self.token = resolve_token()
         self.opener = build_opener(NoRedirect())
-        self.deadline = time.monotonic() + NETWORK_SECONDS
 
     def call(self, path, body=None):
-        remaining = self.deadline - time.monotonic()
+        deadline = time.monotonic() + NETWORK_SECONDS
+        remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Prime budget exceeded')
         payload = None if body is None else json.dumps(body).encode()
@@ -189,7 +189,7 @@ class Prime:
         with self.opener.open(request, timeout=remaining) as response:
             while chunk := response.read1(65536):
                 data += chunk
-                if time.monotonic() > self.deadline:
+                if time.monotonic() > deadline:
                     raise TimeoutError('Prime budget exceeded')
                 if len(data) > MAX_RESPONSE_BYTES:
                     raise ValueError('Response too large')
@@ -261,11 +261,11 @@ def mtime(path):
 
 def pushed_at(root, deadline):
     try:
-        selector, subject = git(root, 'log', '-g', '-1', '--date=unix', '--format=%gd%x00%gs', '@{u}',
-                                deadline=deadline).split('\0')
+        entries = git(root, 'log', '-g', '-10', '--date=unix', '--format=%gd%x00%gs', '@{u}', deadline=deadline).splitlines()
     except Exception:
         return 0
-    return int(selector[selector.rindex('{') + 1:-1]) if subject == 'update by push' else 0
+    pushes = [selector for selector, subject in (entry.split('\0') for entry in entries) if subject == 'update by push']
+    return int(pushes[0][pushes[0].rindex('{') + 1:-1]) if pushes else 0
 
 
 def changes(state, hook):
@@ -276,7 +276,7 @@ def changes(state, hook):
         if not repo or time.monotonic() > limit:
             continue
         key = repo_key(repo)
-        if key not in state['prompted'] and pushed_at(root, limit) >= state['started']:
+        if key not in state['prompted'] and repo not in pushed and pushed_at(root, limit) >= state['started']:
             pushed.append(repo)
         try:
             entries = git(root, 'status', '--porcelain', '-z', '--untracked-files=all', deadline=limit).split('\0')
@@ -288,7 +288,7 @@ def changes(state, hook):
         for entry in filter(None, entries):
             path = entry[3:]
             if not path.endswith('/') and path not in done and mtime(os.path.join(root, path)) >= state['started']:
-                edits.append(os.path.join(root, path))
+                edits.append((repo, path))
             if {'R', 'C'} & set(entry[:2]):
                 next(entries, None)
     return edits, pushed
@@ -296,8 +296,8 @@ def changes(state, hook):
 
 def code_references(state, hook, resend, edits):
     groups, skipped, edited, count = {}, [], set(), 0
-    for path, edit in [(path, hook.edit) for path in hook.paths] + [(path, True) for path in edits]:
-        found = path and locate(state, absolute(hook, path))
+    found_paths = [(path and locate(state, absolute(hook, path)), hook.edit) for path in hook.paths]
+    for found, edit in found_paths + [(found, True) for found in edits]:
         if not found:
             continue
         repo, relative = found

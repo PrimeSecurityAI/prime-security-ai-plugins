@@ -11,7 +11,7 @@ Bring Prime Security into coding agents in **Claude Code, Codex, GitHub Copilot,
 
 Plugin hooks push the security context automatically and keep it small; the MCP tools are the fallback and give the full text. One agent session is one Prime session, across every repository it touches, through resume and compaction. Accounts without Prime developer security get only a notice to contact their account team or Prime admin. With it, base accounts get the guardrail rules that apply to each file, with full rules through the details tool; advanced accounts also get each file's security cards, plan reviews and PR reviews. When an account admin turns developer guardrails off, the hooks stay silent. Everything goes through the `/dev` routes. Version `1.5.0-alpha.13` is an unpublished alpha.
 
-This is policy guidance, not a sandbox or compliance certification. Hooks and reminders are advisory; they do not prove policies were applied. No edit telemetry is collected.
+This is policy guidance, not a sandbox or compliance certification. Hooks and reminders are advisory; they do not prove policies were applied. Hooks send repository identities and relative paths only, including paths of files changed by hand during the session; never file contents.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ The **skill alone** does not run automatically and does not connect the MCP serv
 | OpenCode 2.x | Every model request | Manual | Yes |
 | Pi | Every agent run | MCP extension | Yes |
 
-Hooks resolve each file's repository from its own git root and `origin` remote, send only repository identities and relative paths, spend at most 2.5 seconds on the network and time out after five; each file is sent once per session and again on its first edit. Edits and pushes are read from `git status` and the upstream ref of each repository the session touched (read-only, so edits made through the shell or by hand count too); advanced accounts then get one offer of a plan review on the first edit and of a PR review after each repository's first push. At session start they send the working directory only when it is inside a git repository. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
+Hooks resolve each file's repository from its own git root and `origin` remote, send only repository identities and relative paths, spend at most 2.5 seconds on the network and time out after five; each file is sent once per session and again on its first edit. Edits and pushes are read from `git status` and the upstream reflog of each repository the session touched (read-only, so edits made through the shell or by hand count too); advanced accounts then get one offer of a plan review on the first edit and of a PR review after each repository's first push. At session start they send the working directory only when it is inside a git repository. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
 
 Install the plugin **or** the skill for a given client, not both; both together duplicate the skill.
 

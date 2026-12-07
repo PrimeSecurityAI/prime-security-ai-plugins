@@ -6,7 +6,7 @@ Usage: prime_hooks.py session|file [--format copilot]
 
 `session` sends the working directory at session start, resume and compaction, when it is inside a git repository.
 `file` sends each file the agent reads once per agent session, and again on its first edit. Edits and pushes are read from
-`git status` and the upstream ref of each repository the session touched, so shell and manual edits count too.
+`git status` and the upstream reflog of each repository the session touched, so shell and manual edits count too.
 Both keep one Prime context per agent session. Claude Code, Codex and Cursor payloads are detected; GitHub Copilot
 passes `--format copilot`. Any failure prints `{}` (session: a static reminder) and exits 0.
 """
@@ -199,8 +199,9 @@ class Prime:
         return result
 
 
-def git(cwd, *args):
-    return subprocess.run(['git', '--no-optional-locks', '-C', cwd, *args], capture_output=True, text=True, timeout=1,
+def git(cwd, *args, deadline=None):
+    timeout = GIT_SECONDS if deadline is None else max(deadline - time.monotonic(), 0.01)
+    return subprocess.run(['git', '--no-optional-locks', '-C', cwd, *args], capture_output=True, text=True, timeout=timeout,
                           check=True).stdout.rstrip()
 
 
@@ -253,16 +254,18 @@ def absolute(hook, path):
 
 def mtime(path):
     try:
-        return os.stat(path).st_mtime_ns
+        return os.stat(path).st_mtime
     except OSError:
-        return None
+        return 0
 
 
-def upstream(root):
+def pushed_at(root, deadline):
     try:
-        return git(root, 'rev-parse', '@{u}')
+        selector, subject = git(root, 'log', '-g', '-1', '--date=unix', '--format=%gd%x00%gs', '@{u}',
+                                deadline=deadline).split('\0')
     except Exception:
-        return None
+        return 0
+    return int(selector[selector.rindex('{') + 1:-1]) if subject == 'update by push' else 0
 
 
 def changes(state, hook):
@@ -272,24 +275,22 @@ def changes(state, hook):
     for root, repo in state['repos'].items():
         if not repo or time.monotonic() > limit:
             continue
+        key = repo_key(repo)
+        if key not in state['prompted'] and pushed_at(root, limit) >= state['started']:
+            pushed.append(repo)
         try:
-            entries = git(root, 'status', '--porcelain', '-z', '--untracked-files=all').split('\0')
+            entries = git(root, 'status', '--porcelain', '-z', '--untracked-files=all', deadline=limit).split('\0')
         except Exception:
             continue
         if len(entries) > MAX_DIRTY:
             continue
-        dirty, entries = {}, iter(entries)
+        done, entries = state['edited'].get(key, []), iter(entries)
         for entry in filter(None, entries):
-            if not entry.endswith('/'):
-                dirty[entry[3:]] = mtime(os.path.join(root, entry[3:]))
+            path = entry[3:]
+            if not path.endswith('/') and path not in done and mtime(os.path.join(root, path)) >= state['started']:
+                edits.append(os.path.join(root, path))
             if {'R', 'C'} & set(entry[:2]):
                 next(entries, None)
-        baseline, done = state['baseline'].setdefault(root, dirty), state['edited'].get(repo_key(repo), [])
-        edits += [os.path.join(root, path) for path, stamp in dirty.items() if baseline.get(path, 0) != stamp and path not in done]
-        head = upstream(root)
-        if head and state['upstream'].get(root, head) != head:
-            pushed.append(repo)
-        state['upstream'][root] = head
     return edits, pushed
 
 
@@ -302,6 +303,8 @@ def code_references(state, hook, resend, edits):
         repo, relative = found
         key = repo_key(repo)
         edit = edit and relative not in state['edited'].get(key, [])
+        if edit:
+            edited.add((key, relative))
         if relative not in groups.get(key, {}).get('paths', []) and (
                 resend or relative not in state['carded'].get(key, []) or edit and state['advanced']):
             if count >= MAX_PATHS or key not in groups and len(groups) >= MAX_REPOS:
@@ -309,8 +312,6 @@ def code_references(state, hook, resend, edits):
                 continue
             groups.setdefault(key, {**repo, 'paths': []})['paths'].append(relative)
             count += 1
-        if edit:
-            edited.add((key, relative))
     return list(groups.values()), list(dict.fromkeys(skipped)), edited
 
 
@@ -337,7 +338,7 @@ def locked(hook):
 
 def load_state(hook):
     state = {'context_id': None, 'off': False, 'advanced': False, 'roots': {}, 'repos': {}, 'carded': {}, 'edited': {},
-             'baseline': {}, 'upstream': {}, 'components': [], 'prompted': []}
+             'started': time.time(), 'plan_offered': False, 'components': [], 'prompted': []}
     try:
         state.update(json.loads(read_private(state_path(hook), MAX_RESPONSE_BYTES)))
     except FileNotFoundError:
@@ -474,13 +475,12 @@ def deliver(hook, session):
             if data and any(item['cards'] and item['cards']['issues']['results'] for item in data['paths']
                             if (repo_key(item), item['path']) in edited):
                 notes.append(FIX)
-            if edited and 'plan' not in state['prompted']:
+            if edited and not state['plan_offered']:
                 notes.append(PLAN % state['context_id'])
-                state['prompted'].append('plan')
+                state['plan_offered'] = True
             for repo in pushed:
-                if repo_key(repo) not in state['prompted']:
-                    notes.append(PUSHED % ('%s/%s' % (repo['organization'], repo['repository']), state['context_id']))
-                    state['prompted'].append(repo_key(repo))
+                notes.append(PUSHED % ('%s/%s' % (repo['organization'], repo['repository']), state['context_id']))
+                state['prompted'].append(repo_key(repo))
         text = '\n'.join(([REMINDER] if session else []) + notes) or None
         if data:
             text, cut, components = context_text(data, set(state['components']), skipped, session, notes)

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / 'plugins/prime-security-dev'
@@ -223,7 +224,8 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(self.invoke(edit, 'file'), {})
                 git('add', 'a.py')
                 git('commit', '-q', '-m', 'edit')
-                git('push', '-q')
+                subprocess.run(['git', '-C', str(self.repo), 'push', '-q'], check=True, capture_output=True,
+                               env={**os.environ, 'GIT_COMMITTER_DATE': '@%d +0000' % (time.time() + 2)})
                 text = json.dumps(self.invoke(shell, 'file'))
                 self.assertEqual('Pushed group/sub/repo. Before calling it done' in text, advanced)
                 self.assertEqual(text.count('start_developer_pr_review (context_id %s)' % CONTEXT_ID), int(advanced))

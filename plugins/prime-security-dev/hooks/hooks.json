@@ -13,7 +13,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Read|Edit|Write|NotebookEdit",
+        "matcher": "Read|Edit|Write|NotebookEdit|Bash",
         "hooks": [
           {
             "type": "command",

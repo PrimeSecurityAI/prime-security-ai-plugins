@@ -19,7 +19,7 @@ OpenCode, Pi and skill-only installations do not connect the server. Add it your
 
 ## Security context hooks
 
-The Claude Code, Codex, GitHub Copilot CLI and Cursor plugins run `scripts/prime_hooks.py` (`python3`, Git) to push security context: for the working directory's repository at session start, resume and compaction, and for each file the agent reads or edits in any repository (Codex: files changed with `apply_patch`), all in one Prime session per agent session. Each hook sends only repository identities and relative paths, has a 2.5-second network budget and a 5-second hook timeout, and prints nothing on failure; at session start it falls back to a static reminder.
+The Claude Code, Codex, GitHub Copilot CLI and Cursor plugins run `scripts/prime_hooks.py` (`python3`, Git) to push security context: for the working directory's repository at session start, resume and compaction, and for each file the agent reads or edits in any repository (again on its first edit, including files changed through the shell or by hand, read from `git status`), all in one Prime session per agent session. Each hook sends only repository identities and relative paths, has a 2.5-second network budget and a 5-second hook timeout, and prints nothing on failure; at session start it falls back to a static reminder.
 
 The hooks call the Prime API with a token, separate from the MCP login, resolved in this order:
 

@@ -9,7 +9,7 @@
     "postToolUse": [
       {
         "command": "python3 -I ./skills/prime-developer-security/scripts/prime_hooks.py file",
-        "matcher": "Read|Write",
+        "matcher": "Read|Write|Shell",
         "timeout": 5
       }
     ]

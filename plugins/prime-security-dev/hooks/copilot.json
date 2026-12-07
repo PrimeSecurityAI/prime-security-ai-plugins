@@ -11,7 +11,7 @@
     "postToolUse": [
       {
         "type": "command",
-        "matcher": "view|edit|create",
+        "matcher": "view|edit|create|bash",
         "bash": "root=\"${PLUGIN_ROOT:-${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:?}}}\"; python3 -I \"$root/skills/prime-developer-security/scripts/prime_hooks.py\" file --format copilot",
         "timeoutSec": 5
       }

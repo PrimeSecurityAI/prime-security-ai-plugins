@@ -30,14 +30,14 @@ The **skill alone** does not run automatically and does not connect the MCP serv
 
 | Client | Plugin hooks | MCP server | Skill only |
 |---|---|---|---|
-| Claude Code | Context at session start, resume, compaction; per file on Read, Edit, Write | Plugin | Yes |
-| Codex | Context at session start, resume, compaction; per file on `apply_patch` | Plugin | Yes |
-| GitHub Copilot CLI | Context at session start and resume; per file on view, edit, create | Plugin | Yes (also IDE agent mode) |
-| Cursor | Context at session start; per file on Read, Write | Plugin | Yes |
+| Claude Code | Context at session start, resume, compaction; per file on Read, Edit, Write, and files changed through Bash | Plugin | Yes |
+| Codex | Context at session start, resume, compaction; per file on `apply_patch`, and files changed through shell commands | Plugin | Yes |
+| GitHub Copilot CLI | Context at session start and resume; per file on view, edit, create, and files changed through bash | Plugin | Yes (also IDE agent mode) |
+| Cursor | Context at session start; per file on Read, Write, and files changed through Shell | Plugin | Yes |
 | OpenCode 2.x | Every model request | Manual | Yes |
 | Pi | Every agent run | MCP extension | Yes |
 
-Hooks resolve each file's repository from its own git root and `origin` remote, send only repository identities and relative paths, spend at most 2.5 seconds on the network and time out after five; each file is sent once per session. At session start they send the working directory only when it is inside a git repository. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
+Hooks resolve each file's repository from its own git root and `origin` remote, send only repository identities and relative paths, spend at most 2.5 seconds on the network and time out after five; each file is sent once per session and again on its first edit. Edits and pushes are read from `git status` and the upstream ref of each repository the session touched (read-only, so edits made through the shell or by hand count too); advanced accounts then get one offer of a plan review on the first edit and of a PR review after each repository's first push. At session start they send the working directory only when it is inside a git repository. Without a hook token or on any failure, the session hook adds a static reminder and file hooks add nothing. The OpenCode and Pi reminders make no API requests.
 
 Install the plugin **or** the skill for a given client, not both; both together duplicate the skill.
 

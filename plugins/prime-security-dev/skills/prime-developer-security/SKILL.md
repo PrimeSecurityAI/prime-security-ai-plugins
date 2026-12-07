@@ -1,6 +1,6 @@
 ---
 name: prime-developer-security
-description: Use when implementing features, fixing bugs, refactoring or writing tests, to apply the organization's Prime Security guardrails and security context; also when writing an implementation plan or finishing work for a pull request, to offer a Prime security review of the plan or the pull request.
+description: Use when implementing features, fixing bugs, refactoring or writing tests, to apply the organization's Prime Security guardrails and security context; also when writing an implementation plan, after clarifying or design questions are answered, when starting a feature ticket, or when finishing work for a pull request, to offer a Prime security review of the plan or the pull request.
 ---
 
 # Prime developer security
@@ -15,7 +15,7 @@ The plan review takes `code_references`: 1–100 `{organization, repository, pla
 
 ## 1. Security context: while coding
 
-With the plugin hooks, security context arrives at session start (for the working directory's repository) and for each file you read or edit in any repository, all under one `context_id` for the whole session. Without hooks, or for files and directories that have no context yet, call `get_developer_security_context` with `code_references`: up to 5 repositories, each once, as `{organization, repository, platform, paths}`, at most 10 paths in total, and the session's `context_id` once you have one. Keep the returned `context_id` and pass it to every Prime developer tool that takes one, including `create_developer_security_plan` and `start_developer_pr_review`, so the calls show as one session.
+With the plugin hooks, security context arrives at session start (for the working directory's repository) and for each file you read or edit in any repository (again on its first edit, including edits made by shell commands or by hand), all under one `context_id` for the whole session. Without hooks, or for files and directories that have no context yet, call `get_developer_security_context` with `code_references`: up to 5 repositories, each once, as `{organization, repository, platform, paths}`, at most 10 paths in total, and the session's `context_id` once you have one. Keep the returned `context_id` and pass it to every Prime developer tool that takes one, including `create_developer_security_plan` and `start_developer_pr_review`, so the calls show as one session.
 
 When the response's `advanced` is false, the account has base developer security: guardrails only. Use the guardrail rules, details `guardrail_categories` and outcome feedback on guardrails, nothing else. Advanced accounts use everything below.
 
@@ -29,7 +29,7 @@ As soon as a delivered item helps your change, or turns out not to help, call `r
 
 ## 2. Security plan review: offer it for every plan
 
-Advanced accounts only. When you have written an implementation plan, before you start implementing it, ask the developer whether to run Prime's security review on the plan. Run it when they say yes or ask for one:
+Advanced accounts only. When you have written an implementation plan, left plan mode, or had your clarifying or design questions answered (for example on a feature ticket), before you start implementing, ask the developer once whether to run Prime's security review on the plan; accept no. Run it when they say yes or ask for one:
 
 1. Call `create_developer_security_plan` with `code_references`, a `title`, the plan as `markdown` and the session's `context_id` when you have one. Keep the returned `id`.
 2. Poll `get_developer_security_plan` with `plan_id` about every 30 seconds, reporting `security_review.processing_status.processing_progress_percent`, until `job_status` is `COMPLETED` or `FAILED`. After 15 minutes, give the user the plan id and stop polling.

@@ -100,7 +100,8 @@ class HookTests(unittest.TestCase):
         self.session = {'hook_event_name': 'SessionStart', 'session_id': 's', 'cwd': str(self.repo)}
 
     def read(self, path='a.py', **payload):
-        return {**self.session, 'hook_event_name': 'PostToolUse', 'tool_input': {'file_path': str(self.repo / path)}, **payload}
+        return {**self.session, 'hook_event_name': 'PostToolUse', 'tool_name': 'Read', 'tool_input': {'file_path': str(self.repo / path)},
+                **payload}
 
     def context(self, payload, *args):
         return self.invoke(payload, *args)['hookSpecificOutput']['additionalContext']
@@ -174,6 +175,60 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(self.bodies(), [{'client_key': hashlib.sha256(name.encode()).hexdigest(), 'deadline_ms': 1800,
                                                   'code_references': [{'organization': 'group/sub', 'repository': 'repo',
                                                                        'platform': 'gitlab', 'paths': paths}]}])
+
+    def test_shell_edits_are_read_from_git_for_each_client(self):
+        self.approve()
+        cases = (
+            ('claude', ('file',), {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash', 'tool_input': {'command': 'make fmt'}}),
+            ('codex', ('file',), {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash', 'tool_input': {'command': 'make fmt'}}),
+            ('cursor', ('file',), {'hook_event_name': 'postToolUse', 'conversation_id': 'cursor', 'tool_name': 'Shell',
+                                   'tool_input': {'command': 'make fmt'}}),
+            ('copilot', ('file', '--format', 'copilot'), {'toolName': 'bash', 'toolArgs': json.dumps({'command': 'make fmt'})}),
+        )
+        for name, args, payload in cases:
+            with self.subTest(client=name):
+                payload = {**payload, 'sessionId' if name == 'copilot' else 'session_id': name, 'cwd': str(self.repo)}
+                self.assertEqual(self.invoke(payload, *args), {})
+                (self.repo / 'src').mkdir(exist_ok=True)
+                (self.repo / 'src' / (name + '.py')).write_text(name)
+                text = json.dumps(self.invoke(payload, *args))
+                for expected in ('group/sub/repo: src/%s.py' % name, 'issue 7 HIGH', 'Issues in code you change: fix those',
+                                 'create_developer_security_plan with context_id ' + CONTEXT_ID):
+                    self.assertIn(expected, text)
+                self.assertEqual(self.invoke(payload, *args), {})
+                self.assertEqual(self.bodies()[-1]['code_references'][0]['paths'], ['src/%s.py' % name])
+
+    def test_edit_after_read_and_push_prompt_reviews_once_for_advanced_accounts(self):
+        self.approve()
+        origin = self.home / 'origin.git'
+        subprocess.run(['git', 'init', '-q', '--bare', str(origin)], check=True)
+        git = lambda *args: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', str(self.repo), *args], check=True, capture_output=True)
+        git('remote', 'set-url', '--push', 'origin', str(origin))
+        git('commit', '-q', '--allow-empty', '-m', 'init')
+        git('push', '-q', '-u', 'origin', 'HEAD')
+        for advanced in (True, False):
+            with self.subTest(advanced=advanced):
+                self.server.advanced, self.server.requests = advanced, []
+                read = self.read(session_id=str(advanced))
+                edit, shell = {**read, 'tool_name': 'Edit'}, {**read, 'tool_name': 'Bash', 'tool_input': {'command': 'git push'}}
+                self.assertIn('group/sub/repo: a.py', self.context(read, 'file'))
+                (self.repo / 'a.py').write_text('first edit %s' % advanced)
+                output = self.invoke(edit, 'file')
+                if advanced:
+                    for expected in ('group/sub/repo: a.py', 'issue 7 HIGH', 'Issues in code you change: fix those', 'create_developer_security_plan'):
+                        self.assertIn(expected, json.dumps(output))
+                else:
+                    self.assertEqual(output, {})
+                (self.repo / 'a.py').write_text('second edit %s' % advanced)
+                self.assertEqual(self.invoke(edit, 'file'), {})
+                git('add', 'a.py')
+                git('commit', '-q', '-m', 'edit')
+                git('push', '-q')
+                text = json.dumps(self.invoke(shell, 'file'))
+                self.assertEqual('Pushed group/sub/repo. Before calling it done' in text, advanced)
+                self.assertEqual(text.count('start_developer_pr_review (context_id %s)' % CONTEXT_ID), int(advanced))
+                self.assertEqual(self.invoke(shell, 'file'), {})
+                self.assertEqual(len(self.server.requests), 1 + advanced)
 
     def test_each_file_gets_one_card_per_session(self):
         self.approve()
@@ -290,10 +345,10 @@ class HookTests(unittest.TestCase):
         self.assertEqual(self.invoke({'hook_event_name': 'SessionStart'}, 'session', '--format', 'other'), {})
 
     def test_manifests_register_session_and_file_hooks(self):
-        for name, events, matcher in (('hooks.json', ('SessionStart', 'PostToolUse'), 'Read|Edit|Write|NotebookEdit'),
-                                      ('codex.json', ('SessionStart', 'PostToolUse'), 'apply_patch'),
-                                      ('cursor.json', ('sessionStart', 'postToolUse'), 'Read|Write'),
-                                      ('copilot.json', ('sessionStart', 'postToolUse'), 'view|edit|create')):
+        for name, events, matcher in (('hooks.json', ('SessionStart', 'PostToolUse'), 'Read|Edit|Write|NotebookEdit|Bash'),
+                                      ('codex.json', ('SessionStart', 'PostToolUse'), 'apply_patch|Bash'),
+                                      ('cursor.json', ('sessionStart', 'postToolUse'), 'Read|Write|Shell'),
+                                      ('copilot.json', ('sessionStart', 'postToolUse'), 'view|edit|create|bash')):
             with self.subTest(manifest=name):
                 hooks = json.loads((ROOT / 'hooks' / name).read_text())['hooks']
                 self.assertEqual(list(hooks), list(events))

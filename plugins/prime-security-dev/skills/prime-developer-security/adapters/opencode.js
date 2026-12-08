@@ -1,5 +1,5 @@
 // OpenCode 2.x server plugin (@opencode/cli). No runtime dependencies; `Plugin.define` is an identity helper.
-const reminder = 'Use the prime-code-guardrails skill before changing code. Load policies once for an independent coding task; follow-up messages in that task reuse the full policy context. Reload after repository, account, or API origin changes, or when compaction loses policy text. This reminder does not mean policies have been loaded.';
+const reminder = 'Prime developer security: load the prime-developer-security skill before your first code edit. Plan ready: offer a Prime plan review before coding. Prime issues in code you change: fix them; ask about others before pushing. Pull request pushed: offer a Prime PR review.';
 
 export default {
   id: 'prime-security-dev',

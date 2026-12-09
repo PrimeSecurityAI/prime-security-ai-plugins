@@ -320,7 +320,7 @@ The recommended installation of the cross-client Prime API skill for Claude Code
 
 ### prime-security-dev
 
-The proposed unpublished `1.5.0-alpha.13` pushes security context at session start and for each file the agent reads or edits in any repository, in one Prime session per agent session, with guardrails and deeper context through the Prime MCP server's developer tools, and offers Prime security reviews of each plan and of the pull request when the work is done. It includes hooks or reminder adapters for Claude Code, Codex, GitHub Copilot CLI, Cursor, OpenCode, and Pi. Install separately from the operator skill; see the [installation and support guide](plugins/prime-security-dev/README.md).
+Version `1.5.0` pushes security context at session start and for each file the agent reads or edits in any repository, in one Prime session per agent session, with guardrails and deeper context through the Prime MCP server's developer tools, and offers Prime security reviews of each plan and of the pull request when the work is done. It includes hooks or reminder adapters for Claude Code, Codex, GitHub Copilot CLI, Cursor, OpenCode, and Pi. Install separately from the operator skill; see the [installation and support guide](plugins/prime-security-dev/README.md).
 
 ## Structure
 
